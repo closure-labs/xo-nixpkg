@@ -95,9 +95,9 @@
   "productHash": "d2f10a7222c83f873650623f40495333d8cac369acc5b9a8c062493435d74a3c",
   "purpose": "rolling",
   "qualificationAttempt": 1,
-  "qualificationRun": 46059183484,
+  "qualificationRun": 46153816736,
   "repository": "closure-labs/xo-nixpkg",
-  "scansHash": "429b1e98133d5ca0fdcc9c097b895c0d825e388304c5a6c194a39cdcedbde092",
+  "scansHash": "8f60935f133584a41436731b434941c6ec495d5f92c044203fa1e3c450b8c789",
   "schema": 1,
   "sourceRevision": "931d1489c4334627a4bde69ca800c1ab33dcb349"
 }
