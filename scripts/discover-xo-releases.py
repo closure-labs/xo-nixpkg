@@ -215,8 +215,12 @@ def discover(pin):
                     raise ValueError('Ambiguous duplicate release commits for official channel stable')
                 selected.update(candidate)
     if 'stable' not in selected:
-        raise ValueError(f"Verified latest XO {channels['latest']} at {selected['latest']['sha']}, "
-                         f"but could not verify stable XO {channels['stable']} in the bounded public histories")
+        pinned = pin['channels']['stable']
+        if version_key(channels['stable']) <= version_key(pinned['version']):
+            raise ValueError(f"Could not reverify stable XO {channels['stable']} or find a newer stable release")
+        print(f"Stable XO {channels['stable']} has no verified public cut in the scanned histories; "
+              f"retaining stable {pinned['version']} at {pinned['rev']}.", file=sys.stderr)
+        selected['stable'] = {'version': pinned['version'], 'sha': pinned['rev']}
     return [selected['latest'], selected['stable']]
 
 

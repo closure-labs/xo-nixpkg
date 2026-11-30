@@ -13,13 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Package Xen Orchestra 6.11.0 in the latest channel from Vates' published
-  source cut.
+  source cut. The stable package stays at 6.9.1.
 
 ### Fixed
 
 - Look for an official stable source cut in the matching upstream maintenance
-  branch when it is absent from master history. Require a verified commit for
-  each channel and report the unresolved version if discovery stops.
+  branch when it is absent from master history. Retain the stable pin when
+  the newer announced stable version lacks a verified source cut.
 
 - Replace custom merge authority and security/product supersession decisions
   with native GitHub PR reviews and CODEOWNERS. Qualification proposes one exact

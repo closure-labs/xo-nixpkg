@@ -214,7 +214,10 @@ stable source cut is absent from master, discovery looks for the public
 `release-MAJOR.MINOR` and `release-VERSION` branches and scans their immutable
 heads. A maintenance cut can use a `fix: release VERSION` subject or a local
 stable badge. Its first released heading and its local badge must still agree
-with the master stable badge. Both source cuts are required before updating.
+with the master stable badge. If the announced stable version is newer than
+the pinned version and has no verified cut in either history, discovery
+reports the gap, retains the stable pin, and can advance the verified latest
+release.
 
 ```bash
 nix run .#update-xo-release

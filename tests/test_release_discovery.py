@@ -37,7 +37,8 @@ class ReleaseDiscovery(unittest.TestCase):
             return [selected['latest'], selected['stable']]
         return None
 
-    def discover(self, snapshot, commits, maintenance_commits=(), maintenance_context=None):
+    def discover(self, snapshot, commits, maintenance_commits=(), maintenance_context=None, *,
+                 stable_version='6.9.1'):
         head = 'c' * 40
         def fetch(url, *, api=False):
             if url.endswith('/commits/master'):
@@ -59,7 +60,8 @@ class ReleaseDiscovery(unittest.TestCase):
                 return snapshot
             raise AssertionError('Unexpected lookup ' + url)
 
-        pin = {'excludedStableVersions': ['6.8']}
+        pin = {'excludedStableVersions': ['6.8'],
+               'channels': {'stable': {'version': stable_version, 'rev': STABLE}}}
         with patch.dict(os.environ, {}, clear=True), patch.object(mod, 'fetch', side_effect=fetch):
             return mod.discover(pin)
 
@@ -71,16 +73,23 @@ class ReleaseDiscovery(unittest.TestCase):
         self.assertEqual([(row['version'], row['sha']) for row in result],
                          [('6.11.0', LATEST), ('6.10.2', STABLE)])
 
-    def test_a_stable_badge_cannot_relabel_a_maintenance_commit(self):
+    def test_missing_stable_cut_retains_the_exact_existing_pin(self):
         snapshot = SNAPSHOT.replace('6.10.0', '6.11.0').replace('6.9.1', '6.10.2')
         latest = [commit(LATEST, 'feat: release 6.11 (#10949)')]
-        with self.assertRaisesRegex(ValueError, 'could not verify stable XO 6.10.2'):
-            self.discover(snapshot, latest)
-        with self.assertRaisesRegex(ValueError, 'could not verify stable XO 6.10.2'):
-            self.discover(snapshot, latest, [commit(STABLE, 'fix: release 6.10.2')], context('6.10.0'))
+        for history in ([], [commit(STABLE, 'fix: release 6.10.2')]):
+            with self.subTest(history=history):
+                result = self.discover(snapshot, latest, history, context('6.10.0'))
+                self.assertEqual(result[1], {'version': '6.9.1', 'sha': STABLE})
+
+    def test_contradictory_stable_metadata_never_uses_the_fallback(self):
+        snapshot = SNAPSHOT.replace('6.10.0', '6.11.0').replace('6.9.1', '6.10.2')
+        latest = [commit(LATEST, 'feat: release 6.11 (#10949)')]
         with self.assertRaisesRegex(ValueError, 'heading disagrees'):
             self.discover(snapshot, latest, [commit(STABLE, 'fix: release 6.10.2')],
                           '## **6.10.2**\n')
+        for pinned in ('6.10.2', '6.10.3'):
+            with self.subTest(pinned=pinned), self.assertRaisesRegex(ValueError, 'reverify'):
+                self.discover(snapshot, latest, stable_version=pinned)
         with self.assertRaisesRegex(ValueError, 'Could not verify latest'):
             self.discover(SNAPSHOT, [])
 
