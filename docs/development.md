@@ -210,9 +210,11 @@ strictly validated even when the subject version is a typo. The
 `excludedStableVersions` policy remains a guard: disagreement with upstream's
 explicit stable badge requires review instead of silently selecting another
 stable version. Both latest and stable downgrades are refused. When the
-changelog announces a newer stable version without a matching public cut in
-the bounded history, discovery reports it and retains the existing stable pin.
-The independently verified latest channel can advance in that case.
+stable source cut is absent from master, discovery looks for the public
+`release-MAJOR.MINOR` and `release-VERSION` branches and scans their immutable
+heads. A maintenance cut can use a `fix: release VERSION` subject or a local
+stable badge. Its first released heading and its local badge must still agree
+with the master stable badge. Both source cuts are required before updating.
 
 ```bash
 nix run .#update-xo-release

@@ -17,9 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Allow discovery to advance a verified latest Xen Orchestra release while
-  retaining the stable pin if the announced stable version has no matching
-  public source cut in the scanned history.
+- Look for an official stable source cut in the matching upstream maintenance
+  branch when it is absent from master history. Require a verified commit for
+  each channel and report the unresolved version if discovery stops.
 
 - Replace custom merge authority and security/product supersession decisions
   with native GitHub PR reviews and CODEOWNERS. Qualification proposes one exact
