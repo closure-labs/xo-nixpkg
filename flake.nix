@@ -13,7 +13,7 @@ rec {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     xo-latest = {
-      url = "github:vatesfr/xen-orchestra/b477167b41f2ac401e7d8c852c139566b9fe756e";
+      url = "github:vatesfr/xen-orchestra/ed86fbec1730ed7a1668e695f9649f117b6aa9e0";
       flake = false;
     };
     xo-stable = {

@@ -200,8 +200,8 @@ Each channel must also match the first released heading and latest badge at its
 own immutable release commit. These two changelog contexts determine canonical
 versions. Numeric subject typos produce an explicit diagnostic, rather than
 becoming package versions: upstream PR #10689 says `9.10.0`, while both contexts
-identify `6.10.0`. There is no SHA-specific exception. Missing, contradictory or
-duplicate channel metadata and ambiguous release cuts in the fetched history
+identify `6.10.0`. There is no SHA-specific exception. Missing badges, contradictory
+or duplicate channel metadata, and ambiguous release cuts in the fetched history
 batch stop discovery; this is not an exhaustive search of unbounded history.
 Cuts whose subject version and first released heading both name unrelated
 versions are skipped before applying current channel-layout validation, so old
@@ -209,7 +209,15 @@ changelog formats do not block discovery. Current-channel candidates remain
 strictly validated even when the subject version is a typo. The
 `excludedStableVersions` policy remains a guard: disagreement with upstream's
 explicit stable badge requires review instead of silently selecting another
-stable version. Both latest and stable downgrades are refused.
+stable version. Both latest and stable downgrades are refused. When the
+stable source cut is absent from master, discovery looks for the public
+`release-MAJOR.MINOR` and `release-VERSION` branches and scans their immutable
+heads. A maintenance cut can use a `fix: release VERSION` subject or a local
+stable badge. Its first released heading and its local badge must still agree
+with the master stable badge. If the announced stable version is newer than
+the pinned version and has no verified cut in either history, discovery
+reports the gap, retains the stable pin, and can advance the verified latest
+release.
 
 ```bash
 nix run .#update-xo-release

@@ -14,7 +14,9 @@ import subprocess
 import sys
 
 SHA = re.compile(r'[a-f0-9]{40}')
-MARKER = re.compile(r'^feat: release\s+(?:XO\s+)?(?P<version>[0-9]+(?:\.[0-9]+)+)(?: \(#[0-9]+\))?$')
+RELEASE_SUBJECT = r': release\s+(?:XO\s+)?(?P<version>[0-9]+(?:\.[0-9]+)+)(?: \(#[0-9]+\))?$'
+MARKER = re.compile(r'^feat' + RELEASE_SUBJECT)
+MAINTENANCE_MARKER = re.compile(r'^(?:feat|fix)' + RELEASE_SUBJECT)
 HEADING = re.compile(r'^## \*\*([0-9]+(?:\.[0-9]+)+)\*\*', re.M)
 CANDIDATE_HEADING = re.compile(r'^##[ \t]+\*\*[ \t]*([0-9]+(?:\.[0-9]+)+)[ \t]*\*\*', re.M)
 BADGE = re.compile(r'<img\b[^>]*\bid=["\'](latest|stable)["\'][^>]*>')
@@ -42,17 +44,15 @@ def channel_versions(text, required=('latest', 'stable')):
             channels[channel] = current
     if any(channel not in channels for channel in required):
         raise ValueError('Root changelog lacks required official channel badges')
-    if 'stable' in channels and version_key(channels['latest']) <= version_key(channels['stable']):
+    if {'latest', 'stable'} <= channels.keys() and version_key(channels['latest']) <= version_key(channels['stable']):
         raise ValueError('Root changelog latest/stable ordering is invalid')
     return channels
 
 
-def select(changelog, commits, load_context, excluded=()):
-    channels = channel_versions(changelog)
-    if any(version_key(channels['stable']) == version_key(value) for value in excluded):
-        raise ValueError('Upstream stable channel conflicts with excluded stable version policy')
+def select(channels, commits, load_context, *, maintenance=False):
     selected, seen = {}, set()
     channel_keys = {version_key(version) for version in channels.values()}
+    grammar = MAINTENANCE_MARKER if maintenance else MARKER
     for commit in commits:
         if not isinstance(commit, dict) or not SHA.fullmatch(str(commit.get('sha', ''))):
             raise ValueError('Invalid immutable upstream commit identity')
@@ -63,7 +63,7 @@ def select(changelog, commits, load_context, excluded=()):
         if not isinstance(message, str):
             raise ValueError('Invalid upstream commit subject')
         subject = message.split('\n', 1)[0]
-        marker = MARKER.fullmatch(subject)
+        marker = grammar.fullmatch(subject)
         if marker is None or commit['sha'] in seen:
             continue
         seen.add(commit['sha'])
@@ -75,11 +75,12 @@ def select(changelog, commits, load_context, excluded=()):
         if (version_key(marker['version']) not in channel_keys
                 and (candidate is None or version_key(candidate[1]) not in channel_keys)):
             continue
-        local = channel_versions(context, required=('latest',))
+        local = channel_versions(context, required=() if maintenance else ('latest',))
         first = HEADING.search(context)
-        if first is None or version_key(first[1]) != version_key(local['latest']):
-            raise ValueError('Release commit root heading disagrees with its latest channel badge')
-        canonical = local['latest']
+        owners = local.values() if maintenance else (local['latest'],)
+        if first is None or not any(version_key(first[1]) == version_key(owner) for owner in owners):
+            raise ValueError('Release commit root heading disagrees with its channel badge')
+        canonical = first[1]
         matches = [channel for channel, version in channels.items()
                    if version_key(canonical) == version_key(version)]
         if not matches:
@@ -89,12 +90,10 @@ def select(changelog, commits, load_context, excluded=()):
             raise ValueError('Ambiguous duplicate release commits for official channel ' + channel)
         if version_key(marker['version']) != version_key(canonical):
             print('Release subject version ' + marker['version'] + ' disagrees with canonical ' + canonical
-                  + ' at ' + commit['sha'] + '; immutable channel snapshot and commit-local latest badge agree.',
+                  + ' at ' + commit['sha'] + '; immutable channel snapshot and commit-local badge agree.',
                   file=sys.stderr)
         selected[channel] = {'sha': commit['sha'], 'subject': subject, 'version': channels[channel]}
-    if set(selected) == {'latest', 'stable'}:
-        return [selected['latest'], selected['stable']]
-    return None
+    return selected
 
 
 def fetch(url, *, api=False):
@@ -140,6 +139,45 @@ def rolling_metadata(revision):
     return {'rev': revision, 'date': date[:10]}
 
 
+def scan(channels, snapshot, pages, context, *, fixture=None, maintenance=False):
+    commits = []
+    for page in range(1, pages + 1):
+        if fixture:
+            response = json.loads(Path(fixture).read_text())
+        else:
+            print(f'Scanning root CHANGELOG.md commits page {page} at {snapshot}...', file=sys.stderr)
+            suffix = '&sha=' + snapshot if snapshot else ''
+            response = json.loads(fetch(ROOT + '/commits?path=CHANGELOG.md&per_page=100&page=' + str(page) + suffix, api=True))
+        if not isinstance(response, list):
+            raise ValueError('GitHub commit response is not a JSON array')
+        commits.extend(response)
+        selected = select(channels, commits, context, maintenance=maintenance)
+        if selected.keys() == channels.keys() or fixture or len(response) < 100:
+            break
+    return selected
+
+
+def maintenance_heads(version):
+    series = '.'.join(version.split('.')[:2])
+    matches = json.loads(fetch(ROOT + '/git/matching-refs/heads/release-' + series, api=True))
+    if not isinstance(matches, list):
+        raise ValueError('GitHub maintenance branch response is not a JSON array')
+    allowed = {'refs/heads/release-' + value for value in (series, version)}
+    heads = {}
+    for match in matches:
+        if not isinstance(match, dict) or not isinstance(match.get('ref'), str):
+            raise ValueError('Invalid maintenance branch ref')
+        ref = match['ref']
+        if ref not in allowed:
+            continue
+        target = match.get('object')
+        if (not isinstance(target, dict) or target.get('type') != 'commit'
+                or not SHA.fullmatch(str(target.get('sha', ''))) or ref in heads):
+            raise ValueError('Invalid or duplicate maintenance branch commit')
+        heads[ref] = target['sha']
+    return tuple(dict.fromkeys(heads.values()))
+
+
 def discover(pin):
     pages = int(os.environ.get('XO_NIXPKG_RELEASE_SCAN_PAGES', '5'))
     if not 1 <= pages <= 20:
@@ -154,6 +192,9 @@ def discover(pin):
         if not isinstance(snapshot, str) or not SHA.fullmatch(snapshot):
             raise ValueError('Upstream master lacks immutable commit identity')
         changelog = fetch('https://raw.githubusercontent.com/vatesfr/xen-orchestra/' + snapshot + '/CHANGELOG.md')
+    channels = channel_versions(changelog)
+    if any(version_key(channels['stable']) == version_key(value) for value in pin.get('excludedStableVersions', [])):
+        raise ValueError('Upstream stable channel conflicts with excluded stable version policy')
     cache = {}
     def context(sha):
         if sha not in cache:
@@ -161,24 +202,26 @@ def discover(pin):
             cache[sha] = ((Path(directory) / (sha + '.md')).read_text() if directory else
                           fetch('https://raw.githubusercontent.com/vatesfr/xen-orchestra/' + sha + '/CHANGELOG.md'))
         return cache[sha]
-    commits = []
     fixture = os.environ.get('XO_NIXPKG_COMMITS_JSON')
-    for page in range(1, pages + 1):
-        if fixture:
-            response = json.loads(Path(fixture).read_text())
-        else:
-            print('Scanning root CHANGELOG.md commits page ' + str(page) + ' at immutable upstream snapshot...', file=sys.stderr)
-            suffix = '&sha=' + snapshot if snapshot else ''
-            response = json.loads(fetch(ROOT + '/commits?path=CHANGELOG.md&per_page=100&page=' + str(page) + suffix, api=True))
-        if not isinstance(response, list):
-            raise ValueError('GitHub commit response is not a JSON array')
-        commits.extend(response)
-        selected = select(changelog, commits, context, pin.get('excludedStableVersions', []))
-        if selected:
-            return selected
-        if fixture or not response:
-            break
-    raise ValueError('Could not bind both official channel badges to release commits within the page bound')
+    selected = scan(channels, snapshot, pages, context, fixture=fixture)
+    if 'latest' not in selected:
+        raise ValueError(f"Could not verify latest XO {channels['latest']} in the bounded master history")
+    if 'stable' not in selected and not fixture and snapshot is not None:
+        stable_channel = {'stable': channels['stable']}
+        for head in maintenance_heads(channels['stable']):
+            candidate = scan(stable_channel, head, pages, context, maintenance=True)
+            if 'stable' in candidate:
+                if 'stable' in selected and selected['stable']['sha'] != candidate['stable']['sha']:
+                    raise ValueError('Ambiguous duplicate release commits for official channel stable')
+                selected.update(candidate)
+    if 'stable' not in selected:
+        pinned = pin['channels']['stable']
+        if version_key(channels['stable']) <= version_key(pinned['version']):
+            raise ValueError(f"Could not reverify stable XO {channels['stable']} or find a newer stable release")
+        print(f"Stable XO {channels['stable']} has no verified public cut in the scanned histories; "
+              f"retaining stable {pinned['version']} at {pinned['rev']}.", file=sys.stderr)
+        selected['stable'] = {'version': pinned['version'], 'sha': pinned['rev']}
+    return [selected['latest'], selected['stable']]
 
 
 def check_progress(pin, releases):

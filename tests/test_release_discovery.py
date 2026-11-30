@@ -2,6 +2,7 @@
 """Release subjects are candidates; two immutable changelogs corroborate identity."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import unittest
@@ -30,7 +31,67 @@ class ReleaseDiscovery(unittest.TestCase):
         self.contexts = {LATEST: context('6.10.0'), STABLE: context('6.9.1')}
 
     def select(self, snapshot=SNAPSHOT, commits=None):
-        return mod.select(snapshot, commits or self.commits, self.contexts.__getitem__)
+        channels = mod.channel_versions(snapshot)
+        selected = mod.select(channels, commits or self.commits, self.contexts.__getitem__)
+        if set(selected) == {'latest', 'stable'}:
+            return [selected['latest'], selected['stable']]
+        return None
+
+    def discover(self, snapshot, commits, maintenance_commits=(), maintenance_context=None, *,
+                 stable_version='6.9.1'):
+        head = 'c' * 40
+        def fetch(url, *, api=False):
+            if url.endswith('/commits/master'):
+                return json.dumps({'sha': LATEST})
+            if '/git/matching-refs/' in url:
+                return json.dumps([
+                    {'ref': 'refs/heads/release-6.10-preview', 'object': {'type': 'commit', 'sha': 'd' * 40}},
+                    {'ref': 'refs/heads/release-6.10', 'object': {'type': 'commit', 'sha': head}},
+                ])
+            if '/commits?path=' in url:
+                if url.endswith('&sha=' + head):
+                    return json.dumps(maintenance_commits)
+                if url.endswith('&sha=' + LATEST):
+                    return json.dumps(commits)
+                raise AssertionError('History lookup used an unexpected ref')
+            if url.endswith('/' + STABLE + '/CHANGELOG.md'):
+                return maintenance_context
+            if url.endswith('/' + LATEST + '/CHANGELOG.md'):
+                return snapshot
+            raise AssertionError('Unexpected lookup ' + url)
+
+        pin = {'excludedStableVersions': ['6.8'],
+               'channels': {'stable': {'version': stable_version, 'rev': STABLE}}}
+        with patch.dict(os.environ, {}, clear=True), patch.object(mod, 'fetch', side_effect=fetch):
+            return mod.discover(pin)
+
+    def test_stable_cut_can_be_verified_in_a_separate_maintenance_history(self):
+        snapshot = SNAPSHOT.replace('6.10.0', '6.11.0').replace('6.9.1', '6.10.2')
+        result = self.discover(snapshot, [commit(LATEST, 'feat: release 6.11 (#10949)')],
+                               [commit(STABLE, 'fix: release XO 6.10.2')],
+                               '## **6.10.2**\n<img id="stable" />\n')
+        self.assertEqual([(row['version'], row['sha']) for row in result],
+                         [('6.11.0', LATEST), ('6.10.2', STABLE)])
+
+    def test_missing_stable_cut_retains_the_exact_existing_pin(self):
+        snapshot = SNAPSHOT.replace('6.10.0', '6.11.0').replace('6.9.1', '6.10.2')
+        latest = [commit(LATEST, 'feat: release 6.11 (#10949)')]
+        for history in ([], [commit(STABLE, 'fix: release 6.10.2')]):
+            with self.subTest(history=history):
+                result = self.discover(snapshot, latest, history, context('6.10.0'))
+                self.assertEqual(result[1], {'version': '6.9.1', 'sha': STABLE})
+
+    def test_contradictory_stable_metadata_never_uses_the_fallback(self):
+        snapshot = SNAPSHOT.replace('6.10.0', '6.11.0').replace('6.9.1', '6.10.2')
+        latest = [commit(LATEST, 'feat: release 6.11 (#10949)')]
+        with self.assertRaisesRegex(ValueError, 'heading disagrees'):
+            self.discover(snapshot, latest, [commit(STABLE, 'fix: release 6.10.2')],
+                          '## **6.10.2**\n')
+        for pinned in ('6.10.2', '6.10.3'):
+            with self.subTest(pinned=pinned), self.assertRaisesRegex(ValueError, 'reverify'):
+                self.discover(snapshot, latest, stable_version=pinned)
+        with self.assertRaisesRegex(ValueError, 'Could not verify latest'):
+            self.discover(SNAPSHOT, [])
 
     def test_official_grammar_excludes_lite_technical_and_scoped_package_releases(self):
         for subject in ('feat(lite): 0.27.0 (#1)', 'feat: technical release (#2)',
@@ -98,7 +159,7 @@ class ReleaseDiscovery(unittest.TestCase):
 
     def test_excluded_stable_policy_normalizes_trailing_zero(self):
         with self.assertRaisesRegex(ValueError, 'excluded stable'):
-            mod.select(SNAPSHOT, self.commits, self.contexts.__getitem__, ['6.9.1.0'])
+            self.discover(SNAPSHOT.replace('6.9.1', '6.8.0.0'), self.commits)
 
     def test_canonical_heading_must_own_latest_badge_at_release_cut(self):
         self.contexts[LATEST] = '## **6.11.0**\n' + context('6.10.0')
