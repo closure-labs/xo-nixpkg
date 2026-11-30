@@ -47,10 +47,7 @@ def channel_versions(text, required=('latest', 'stable')):
     return channels
 
 
-def select(changelog, commits, load_context, excluded=()):
-    channels = channel_versions(changelog)
-    if any(version_key(channels['stable']) == version_key(value) for value in excluded):
-        raise ValueError('Upstream stable channel conflicts with excluded stable version policy')
+def select(channels, commits, load_context):
     selected, seen = {}, set()
     channel_keys = {version_key(version) for version in channels.values()}
     for commit in commits:
@@ -92,9 +89,7 @@ def select(changelog, commits, load_context, excluded=()):
                   + ' at ' + commit['sha'] + '; immutable channel snapshot and commit-local latest badge agree.',
                   file=sys.stderr)
         selected[channel] = {'sha': commit['sha'], 'subject': subject, 'version': channels[channel]}
-    if set(selected) == {'latest', 'stable'}:
-        return [selected['latest'], selected['stable']]
-    return None
+    return selected
 
 
 def fetch(url, *, api=False):
@@ -154,6 +149,9 @@ def discover(pin):
         if not isinstance(snapshot, str) or not SHA.fullmatch(snapshot):
             raise ValueError('Upstream master lacks immutable commit identity')
         changelog = fetch('https://raw.githubusercontent.com/vatesfr/xen-orchestra/' + snapshot + '/CHANGELOG.md')
+    channels = channel_versions(changelog)
+    if any(version_key(channels['stable']) == version_key(value) for value in pin.get('excludedStableVersions', [])):
+        raise ValueError('Upstream stable channel conflicts with excluded stable version policy')
     cache = {}
     def context(sha):
         if sha not in cache:
@@ -173,12 +171,22 @@ def discover(pin):
         if not isinstance(response, list):
             raise ValueError('GitHub commit response is not a JSON array')
         commits.extend(response)
-        selected = select(changelog, commits, context, pin.get('excludedStableVersions', []))
-        if selected:
-            return selected
-        if fixture or not response:
+        selected = select(channels, commits, context)
+        if set(selected) == {'latest', 'stable'}:
+            return [selected['latest'], selected['stable']]
+        if fixture or len(response) < 100:
             break
-    raise ValueError('Could not bind both official channel badges to release commits within the page bound')
+    if 'latest' not in selected:
+        raise ValueError('Could not bind official latest channel badge to a release commit within the page bound')
+    stable = pin['channels']['stable']
+    if version_key(channels['stable']) <= version_key(stable['version']):
+        raise ValueError('Could not reverify the pinned stable release or find a newer stable release')
+    # An official appliance point release may be announced before a
+    # corresponding public source cut is available. Keep the immutable pin.
+    print('Advertised stable XO ' + channels['stable']
+          + ' has no verified public cut in the scanned history; retaining stable '
+          + stable['version'] + ' at ' + stable['rev'] + '.', file=sys.stderr)
+    return [selected['latest'], {'sha': stable['rev'], 'version': stable['version']}]
 
 
 def check_progress(pin, releases):

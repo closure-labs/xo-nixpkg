@@ -19,7 +19,7 @@ usage() {
 Usage: $0 [--release|--rolling]
 
 Modes:
-  --release  Refresh latest and stable from the two newest official XO releases.
+  --release  Refresh the official XO channel pins with verified source cuts.
   --rolling  Refresh rolling from the current upstream master commit.
 EOF
 }
@@ -192,7 +192,7 @@ jq -e '
 
 if [[ $mode == release ]]; then
   releases=$(find_latest_releases) || {
-    printf 'Could not find the two newest official XO releases in %s page(s)\n' "$release_scan_pages" >&2
+    printf 'Could not verify the official XO release sources in %s page(s)\n' "$release_scan_pages" >&2
     exit 1
   }
   latest_version=$(jq -er '.[0].version' <<<"$releases")

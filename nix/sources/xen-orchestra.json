@@ -7,10 +7,10 @@
   ],
   "channels": {
     "latest": {
-      "version": "6.10.0",
-      "rev": "b477167b41f2ac401e7d8c852c139566b9fe756e",
-      "yarnHash": "sha256-RGNLdEQjKs+yvxr/OQcanjHnToiBjijp1K3aZzVefL8=",
-      "docsYarnHash": "sha256-g/rB7fqBHgv94XI3OakCIaebzNe6pyK6Wmlx0cLWNSk="
+      "version": "6.11.0",
+      "rev": "ed86fbec1730ed7a1668e695f9649f117b6aa9e0",
+      "yarnHash": "sha256-YSZL9uHQdvJWr22KUfcQ4ODLEQJOYGS+1L/RQYMjetQ=",
+      "docsYarnHash": "sha256-zQ3eC8lmtMGptrQfX+kSHkTx3qs+spafpmp2x4UW9L4="
     },
     "stable": {
       "version": "6.9.1",

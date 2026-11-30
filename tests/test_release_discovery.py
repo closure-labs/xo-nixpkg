@@ -2,6 +2,7 @@
 """Release subjects are candidates; two immutable changelogs corroborate identity."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import unittest
@@ -30,7 +31,37 @@ class ReleaseDiscovery(unittest.TestCase):
         self.contexts = {LATEST: context('6.10.0'), STABLE: context('6.9.1')}
 
     def select(self, snapshot=SNAPSHOT, commits=None):
-        return mod.select(snapshot, commits or self.commits, self.contexts.__getitem__)
+        channels = mod.channel_versions(snapshot)
+        selected = mod.select(channels, commits or self.commits, self.contexts.__getitem__)
+        if set(selected) == {'latest', 'stable'}:
+            return [selected['latest'], selected['stable']]
+        return None
+
+    def discover(self, snapshot, commits, stable_version='6.9.1'):
+        def fetch(url, **kwargs):
+            if url.endswith('/commits/master'):
+                return json.dumps({'sha': LATEST})
+            if '/commits?path=' in url:
+                return json.dumps(commits)
+            return snapshot
+
+        pin = {'channels': {'stable': {'version': stable_version, 'rev': STABLE}},
+               'excludedStableVersions': ['6.8']}
+        with patch.dict(os.environ, {}, clear=True), patch.object(mod, 'fetch', side_effect=fetch):
+            return mod.discover(pin)
+
+    def test_verified_latest_advances_when_advertised_stable_cut_is_absent(self):
+        snapshot = SNAPSHOT.replace('6.10.0', '6.11.0').replace('6.9.1', '6.10.2')
+        result = self.discover(snapshot, [commit(LATEST, 'feat: release 6.11 (#10949)')])
+        self.assertEqual([(row['version'], row['sha']) for row in result],
+                         [('6.11.0', LATEST), ('6.9.1', STABLE)])
+
+    def test_unverified_latest_or_equal_or_older_stable_still_fails(self):
+        with self.assertRaisesRegex(ValueError, 'latest channel badge'):
+            self.discover(SNAPSHOT, [])
+        for pinned in ('6.9.1', '6.9.2'):
+            with self.subTest(pinned=pinned), self.assertRaisesRegex(ValueError, 'reverify'):
+                self.discover(SNAPSHOT, self.commits[:1], stable_version=pinned)
 
     def test_official_grammar_excludes_lite_technical_and_scoped_package_releases(self):
         for subject in ('feat(lite): 0.27.0 (#1)', 'feat: technical release (#2)',
@@ -98,7 +129,7 @@ class ReleaseDiscovery(unittest.TestCase):
 
     def test_excluded_stable_policy_normalizes_trailing_zero(self):
         with self.assertRaisesRegex(ValueError, 'excluded stable'):
-            mod.select(SNAPSHOT, self.commits, self.contexts.__getitem__, ['6.9.1.0'])
+            self.discover(SNAPSHOT.replace('6.9.1', '6.8.0.0'), self.commits)
 
     def test_canonical_heading_must_own_latest_badge_at_release_cut(self):
         self.contexts[LATEST] = '## **6.11.0**\n' + context('6.10.0')

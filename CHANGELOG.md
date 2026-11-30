@@ -8,7 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.10.3] - 2026-11-30
+
+### Changed
+
+- Package Xen Orchestra 6.11.0 in the latest channel from Vates' published
+  source cut.
+
 ### Fixed
+
+- Allow discovery to advance a verified latest Xen Orchestra release while
+  retaining the stable pin if the announced stable version has no matching
+  public source cut in the scanned history.
 
 - Replace custom merge authority and security/product supersession decisions
   with native GitHub PR reviews and CODEOWNERS. Qualification proposes one exact
