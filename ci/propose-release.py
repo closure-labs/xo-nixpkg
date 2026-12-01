@@ -44,29 +44,43 @@ def propose(cfg, request, review_run, call=api):
     prefix = 'repos/' + cfg['repository']
     base = call(prefix + '/git/ref/heads/main')['object']['sha']
     common.require(isinstance(base, str) and common.SHA.fullmatch(base), 'Invalid protected-main base')
-    if document(call, prefix, cfg['releaseRequestPath'], base) == request:
+    approved = document(call, prefix, cfg['releaseRequestPath'], base)
+    if approved == request:
         return {'status': 'already-approved', 'head': base}
-    # The trusted generator uses one file. GitHub owns reviews, stale dismissal,
-    # CODEOWNERS, queue admission and merge, including concurrent proposals.
-    branch = 'automation/release-' + request['purpose']
-    ref = call(prefix + '/git/ref/heads/' + branch, missing=True)
-    old = ref['object']['sha'] if ref is not None else None
-    common.require(old is None or isinstance(old, str) and common.SHA.fullmatch(old), 'Invalid release branch')
-    pulls = call(prefix + '/pulls?state=open&base=main&head=closure-labs:' + branch)
-    common.require(isinstance(pulls, list) and len(pulls) <= 1, 'Ambiguous release PR inventory')
-    common.require(not pulls or pulls[0].get('user', {}).get('login') == 'cl-decider[bot]',
-                   'Release proposal must retain its automation author')
-    if pulls:
-        # Freeze every open native review, including the interval before its
-        # first approval. This avoids a check-then-push race with human reviews
-        # and keeps GitHub as the only reviewer/queue authority.
+    # The release publisher includes the rolling destinations before its
+    # release-only tags. Skip only the same evidence, never infer approval for
+    # a different qualification or turn a rolling review into release consent.
+    if request['purpose'] == 'rolling' and approved == dict(request, purpose='release'):
+        return {'status': 'covered-by-release', 'head': base}
+    # Both purposes write the same protected path. Check both branches while
+    # the proposal workflow holds its repository-wide concurrency slot.
+    purpose = request['purpose']
+    branch = 'automation/release-' + purpose
+    other = 'automation/release-' + ('release' if purpose == 'rolling' else 'rolling')
+    for candidate in (branch, other):
+        pulls = call(prefix + '/pulls?state=open&base=main&head=closure-labs:' + candidate)
+        common.require(isinstance(pulls, list) and len(pulls) <= 1, 'Ambiguous release PR inventory')
+        if not pulls:
+            continue
         pull = pulls[0]
-        common.require(pull.get('state') == 'open' and pull.get('head', {}).get('sha') == old,
+        common.require(pull.get('user', {}).get('login') == 'cl-decider[bot]',
+                       'Release proposal must retain its automation author')
+        ref = call(prefix + '/git/ref/heads/' + candidate, missing=True)
+        old = ref['object']['sha'] if ref is not None else None
+        common.require(isinstance(old, str) and common.SHA.fullmatch(old) and
+                       pull.get('state') == 'open' and pull.get('head', {}).get('sha') == old,
                        'Open release PR differs from the observed branch')
         pending = document(call, prefix, cfg['releaseRequestPath'], old)
         native.validate_request(cfg, pending)
-        return {'status': 'pending' if pending == request else 'deferred',
+        # Do not rewrite or close a live PR, even if it has not been reviewed.
+        return {'status': 'pending' if candidate == branch and pending == request else 'deferred',
                 'number': pull['number'], 'head': old, 'url': pull['html_url']}
+    ref = call(prefix + '/git/ref/heads/' + branch, missing=True)
+    old = ref['object']['sha'] if ref is not None else None
+    common.require(old is None or isinstance(old, str) and common.SHA.fullmatch(old), 'Invalid release branch')
+    # A merge while we were reading the PR inventory can invalidate the base.
+    common.require(call(prefix + '/git/ref/heads/main')['object']['sha'] == base,
+                   'Protected main changed during release proposal; retry the request')
     head = old
     if old is None or document(call, prefix, cfg['releaseRequestPath'], old) != request:
         commit = call(prefix + '/git/commits/' + base)
@@ -97,12 +111,7 @@ def propose(cfg, request, review_run, call=api):
              'Scan freshness and exact hashes are revalidated before every publishing boundary. '
              'Changed evidence needs an updated request and a new native review.\n')
     title = 'release: review qualified ' + request['purpose'] + ' product'
-    if pulls:
-        pull = pulls[0]
-        common.require(pull.get('user', {}).get('login') == 'cl-decider[bot]', 'Release proposal must retain its automation author')
-        pull = call(prefix + '/pulls/' + str(pull['number']), {'title': title, 'body': body}, method='PATCH')
-    else:
-        pull = call(prefix + '/pulls', {'head': branch, 'base': 'main', 'title': title, 'body': body, 'draft': False})
+    pull = call(prefix + '/pulls', {'head': branch, 'base': 'main', 'title': title, 'body': body, 'draft': False})
     common.require(pull.get('user', {}).get('login') == 'cl-decider[bot]', 'Unexpected native release proposal author')
     return {'number': pull['number'], 'head': head, 'url': pull['html_url']}
 
@@ -117,7 +126,7 @@ def main():
     request = native.read_request(cfg, args.request)
     # Resolve and validate the complete request before any branch or PR write.
     result = propose(cfg, request, int(os.environ['GITHUB_RUN_ID']))
-    if result.get('status') in ('already-approved', 'deferred'):
+    if result.get('status') in ('already-approved', 'covered-by-release', 'deferred'):
         common.emit(result)
         return
     subprocess.run(['gh', 'pr', 'merge', str(result['number']), '--repo', cfg['repository'], '--auto', '--merge',

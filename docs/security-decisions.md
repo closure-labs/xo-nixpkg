@@ -16,6 +16,13 @@ request a second environment review or use `/decider approve` comments.
    qualification run/attempt, product and scan hashes, destination purpose and
    per-profile finding counts, with a link to the complete `publication-review`
    artifact. Identical retries preserve the existing head and review.
+   Rolling and release proposals share one slot because both change this file.
+   An open request is never rewritten or closed by a competing proposal; a
+   deferred manual request can be dispatched again after the open PR is
+   resolved. An approved release request already targets the rolling
+   destinations for those exact qualification bytes. If its publication
+   failed, retry that publisher instead of opening a rolling PR. A rolling
+   request cannot authorize release-only tags.
 4. A maintainer reviews the exact request and findings using GitHub's **Approve**
    review. Native rules require an approving review, CODEOWNERS approval, stale
    review dismissal, resolved review threads and approval after the last push.
