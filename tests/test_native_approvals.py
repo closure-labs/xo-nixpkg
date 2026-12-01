@@ -252,12 +252,13 @@ class ReleaseRequest(unittest.TestCase):
         self.assertEqual(events['push']['paths'], ['.github/release-request.json'])
         self.assertNotIn('workflow_run', events)
 
-    def test_release_proposal_has_one_concurrency_group_for_both_purposes(self):
+    def test_release_proposal_serializes_both_purposes_without_replacing_waiting_runs(self):
         import yaml
         workflow = yaml.load((ROOT / '.github/workflows/release-proposal.yml').read_text(),
                              Loader=yaml.BaseLoader)
         self.assertEqual(workflow['concurrency'],
-                         {'group': 'native-release-proposal', 'cancel-in-progress': 'false'})
+                         {'group': 'native-release-proposal', 'queue': 'max',
+                          'cancel-in-progress': 'false'})
 
     def test_daily_refresh_and_monthly_transport_renewal_select_one_operation(self):
         from types import SimpleNamespace

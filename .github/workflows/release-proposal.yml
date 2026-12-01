@@ -25,6 +25,8 @@ permissions:
 concurrency:
   # Both purposes update the same protected request file.
   group: native-release-proposal
+  # Preserve waiting manual requests when another qualification completes.
+  queue: max
   cancel-in-progress: false
 jobs:
   propose:
