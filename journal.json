@@ -61,6 +61,22 @@
       "verifiedAt": "2026-12-01T03:29:07.154301+00:00",
       "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
     },
+    "project-tag": {
+      "destination": "project-tag",
+      "expected": {
+        "revision": "babe6be544d312772f83d6fd937b8f347c27cfd4",
+        "tag": "v0.10.3"
+      },
+      "observed": {
+        "revision": "babe6be544d312772f83d6fd937b8f347c27cfd4",
+        "tag": "v0.10.3"
+      },
+      "productHash": "b02eb687af2d79fbe45db45b2b1dae88d1a1ee2f72905ad9190c91cf0fa99143",
+      "schema": 1,
+      "status": "verified",
+      "verifiedAt": "2026-12-01T03:30:37.042564+00:00",
+      "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
+    },
     "xo-tag": {
       "destination": "xo-tag",
       "expected": {
@@ -149,6 +165,14 @@
         "revision": "babe6be544d312772f83d6fd937b8f347c27cfd4"
       },
       "name": "xo-tag",
+      "state": "complete"
+    },
+    {
+      "identity": {
+        "revision": "babe6be544d312772f83d6fd937b8f347c27cfd4",
+        "tag": "v0.10.3"
+      },
+      "name": "project-tag",
       "state": "complete"
     }
   ]
