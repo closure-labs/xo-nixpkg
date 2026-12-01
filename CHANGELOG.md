@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- Prevent rolling and tagged release proposals from competing over the same
+  native approval file. Reuse an approved release for the identical rolling
+  qualification without extending approval to any new bytes or destinations.
+
 ## [0.10.3] - 2026-11-30
 
 ### Changed

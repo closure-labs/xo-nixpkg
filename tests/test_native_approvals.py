@@ -252,6 +252,13 @@ class ReleaseRequest(unittest.TestCase):
         self.assertEqual(events['push']['paths'], ['.github/release-request.json'])
         self.assertNotIn('workflow_run', events)
 
+    def test_release_proposal_has_one_concurrency_group_for_both_purposes(self):
+        import yaml
+        workflow = yaml.load((ROOT / '.github/workflows/release-proposal.yml').read_text(),
+                             Loader=yaml.BaseLoader)
+        self.assertEqual(workflow['concurrency'],
+                         {'group': 'native-release-proposal', 'cancel-in-progress': 'false'})
+
     def test_daily_refresh_and_monthly_transport_renewal_select_one_operation(self):
         from types import SimpleNamespace
         import yaml
@@ -389,13 +396,19 @@ class NativeReleaseProposal(unittest.TestCase):
         self.head, self.move = self.old, False
         self.owner = 'cl-decider[bot]'
         self.open = False
+        self.other_open = False
+        self.alternate = 'e' * 40
+        self.main_reads = 0
+        self.main_moves = False
 
     def api(self, endpoint, body=None, method=None, missing=False):
         self.calls.append((endpoint, body, method))
         if endpoint.endswith('/git/ref/heads/main'):
-            return {'object': {'sha': 'a' * 40}}
+            self.main_reads += 1
+            return {'object': {'sha': ('f' if self.main_reads > 1 and self.main_moves else 'a') * 40}}
         if '/git/ref/heads/automation/release-' in endpoint:
-            return {'object': {'sha': self.head}} if self.head else None
+            observed = self.alternate if endpoint.endswith('release-release') else self.head
+            return {'object': {'sha': observed}} if observed else None
         if '/git/commits/' in endpoint:
             return {'tree': {'sha': 'c' * 40}}
         if endpoint.endswith('/git/trees'):
@@ -403,13 +416,20 @@ class NativeReleaseProposal(unittest.TestCase):
             self.assertEqual(body['tree'][0]['path'], '.github/release-request.json')
             return {'sha': 'c' * 40}
         if endpoint.endswith('/git/commits'):
-            self.assertEqual(body['parents'], [self.old, 'a' * 40] if self.old else ['a' * 40])
+            self.assertIn(body['parents'], [[self.old, 'a' * 40], [self.alternate, 'a' * 40], ['a' * 40]])
             return {'sha': 'd' * 40}
         if '/git/refs' in endpoint:
             self.assertIs(body.get('force', False), False)
-            self.head = 'f' * 40 if self.move else body['sha']
+            observed = 'f' * 40 if self.move else body['sha']
+            if endpoint.endswith('release-release') or body.get('ref', '').endswith('release-release'):
+                self.alternate = observed
+            else:
+                self.head = observed
             return {}
         if '/pulls?' in endpoint:
+            if endpoint.endswith('release-release'):
+                return [{'user': {'login': self.owner}, 'number': 8, 'state': 'open',
+                         'head': {'sha': self.alternate}, 'html_url': 'https://github.com/example/pull/8'}] if self.other_open else []
             return [] if not self.open and self.owner == 'cl-decider[bot]' else [{
                 'user': {'login': self.owner}, 'number': 7, 'state': 'open',
                 'head': {'sha': self.old}, 'html_url': 'https://github.com/example/pull/7'}]
@@ -418,9 +438,38 @@ class NativeReleaseProposal(unittest.TestCase):
             return {'number': 7, 'user': {'login': 'cl-decider[bot]'}, 'html_url': 'https://github.com/example/pull/7'}
         self.fail('Unexpected proposal API endpoint: ' + endpoint)
 
-    def propose(self):
+    def propose(self, desired=None):
         with patch.object(self.module, 'document', side_effect=lambda call, prefix, path, sha: self.documents.get(sha)):
-            return self.module.propose(cfg(), request(), 456, self.api)
+            return self.module.propose(cfg(), request() if desired is None else desired, 456, self.api)
+
+    def test_tagged_release_covers_identical_rolling_but_not_new_evidence(self):
+        self.documents['a' * 40] = dict(request(), purpose='release')
+        self.assertEqual(self.propose()['status'], 'covered-by-release')
+        self.assertTrue(all(body is None for _, body, _ in self.calls))
+        self.assertEqual(self.propose(dict(request(), qualificationRun=111))['head'], 'd' * 40)
+
+    def test_rolling_approval_does_not_cover_release_only_destinations(self):
+        self.documents['a' * 40] = request()
+        self.open = True
+        self.documents[self.old] = request()
+        result = self.propose(dict(request(), purpose='release'))
+        self.assertEqual((result['status'], result['number']), ('deferred', 7))
+        self.assertTrue(all(body is None for _, body, _ in self.calls))
+        self.open = False
+        self.assertEqual(self.propose(dict(request(), purpose='release'))['head'], 'd' * 40)
+
+    def test_rolling_cannot_compete_with_open_tagged_release(self):
+        self.other_open = True
+        self.documents[self.alternate] = dict(request(), purpose='release')
+        result = self.propose()
+        self.assertEqual((result['status'], result['number']), ('deferred', 8))
+        self.assertTrue(all(body is None for _, body, _ in self.calls))
+
+    def test_main_movement_aborts_without_mutation(self):
+        self.main_moves = True
+        with self.assertRaisesRegex(ValueError, 'Protected main changed'):
+            self.propose()
+        self.assertTrue(all(body is None for _, body, _ in self.calls))
 
     def test_updated_request_is_one_file_and_uses_a_nonforcing_branch_update(self):
         self.assertEqual(self.propose()['head'], 'd' * 40)
