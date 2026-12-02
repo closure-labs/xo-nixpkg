@@ -67,7 +67,7 @@
       "policyId": "gitleaks-incoming-native-publication-v2",
       "policySha256": "6dc96d52c1c07569136546f4a61173ee0b378593dfe837a976228c2b9c8fbef6"
     },
-    "revision": "f9b5e62e56f01362b21fce823a415db333da426e",
+    "revision": "d07ecad0607ce204e23961c475eda4a17818198f",
     "roots": {
       "automation-runtime": {
         "narHash": "sha256-MzSf6EHPjhjvqd1ny6dWRlJqRbTY6g3/v6k3zlQgWVI=",
@@ -92,12 +92,12 @@
     },
     "schema": 1
   },
-  "productHash": "f860f4f6b7099bf0a08b9ef1843dd766f1459fed068ae5f0d78c1cb49c0f03b9",
+  "productHash": "912898561785a7951a1690a0904900eb413a34d50fd99fa598eff7f19ac40700",
   "purpose": "rolling",
   "qualificationAttempt": 1,
-  "qualificationRun": 46773902831,
+  "qualificationRun": 46780438079,
   "repository": "closure-labs/xo-nixpkg",
-  "scansHash": "7dbf07837f26d64097fdccd36835ef25b87030ea322b9384eacca2357b1d9ffb",
+  "scansHash": "7459dd4a42f2e677c9d7badc2587d3d2b81590ae9e7c86a0c7886d037144c639",
   "schema": 1,
-  "sourceRevision": "f9b5e62e56f01362b21fce823a415db333da426e"
+  "sourceRevision": "d07ecad0607ce204e23961c475eda4a17818198f"
 }
