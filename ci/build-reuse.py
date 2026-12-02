@@ -232,8 +232,12 @@ def producer(receipt, controller, tree):
         require(run.get('head_branch') == 'main' and receipt['controller'] == receipt['source'],
                 'Reuse dispatch controller must be the exact main revision')
     current = api(f'repos/{REPOSITORY}/git/ref/heads/main')['object']['sha']
-    ancestry = api(f'repos/{REPOSITORY}/compare/{receipt["controller"]}...{current}')
-    require(ancestry.get('status') in ('ahead', 'identical'), 'Reuse controller was not protected main')
+    ancestry = api(f'repos/{REPOSITORY}/compare/{receipt["controller"]}...{current}').get('status')
+    if receipt['event'] == 'merge_group' and ancestry in ('behind', 'diverged'):
+        # A speculative queue base can produce the exact tree through a
+        # different merge order. Skip its receipt without importing any bytes.
+        raise UnavailableProducer('Reuse queue controller is outside protected main ancestry')
+    require(ancestry in ('ahead', 'identical'), 'Reuse controller was not protected main')
     historical_workflow = blob(REPOSITORY, receipt['controller'], WORKFLOW)
     require(receipt.get('workflowSha256') == historical_workflow
             and blob(REPOSITORY, receipt['source'], WORKFLOW) == historical_workflow,

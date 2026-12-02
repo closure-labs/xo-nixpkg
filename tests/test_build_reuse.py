@@ -566,6 +566,24 @@ class RestoreTests(ReuseFixture):
         self.transport.restore.assert_called_once()
         self.native.assert_called_once()
 
+    def test_speculative_queue_controller_is_a_cache_miss(self):
+        self.queue_candidate()
+        for status in ('behind', 'diverged'):
+            with self.subTest(ancestry=status):
+                self.ancestry = {'status': status}
+                result = self.restore()
+                self.assertEqual(result['status'], 'miss')
+                self.assertFalse(result['authorityClaim'])
+
+        # A malformed comparison stays a validation error.
+        self.ancestry = {}
+        with self.assertRaisesRegex(ValueError, 'Reuse controller was not protected main'):
+            self.restore()
+
+        self.attestation.assert_not_called()
+        self.transport.restore.assert_not_called()
+        self.native.assert_not_called()
+
     def test_selected_queue_malformed_output_or_signature_still_fails(self):
         self.pinned_workflow()
         self.queue_candidate()
