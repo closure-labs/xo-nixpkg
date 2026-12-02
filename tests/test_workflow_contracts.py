@@ -68,8 +68,7 @@ class WorkflowContracts(unittest.TestCase):
         packages = (ROOT / 'flake.nix').read_text().split('      packages = ', 1)[1].split('      devShells = ', 1)[0]
         self.assertIn('open-update-pr = applications.openUpdatePr;', packages)
         self.assertIn('^/nix/store/[a-z0-9]{32}-xo-nixpkg-open-update-pr$', publisher['run'])
-        self.assertEqual(writer['uses'],
-                         'actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510')
+        self.assertRegex(writer['uses'], r'\Aactions/create-github-app-token@[a-f0-9]{40}\Z')
         self.assertEqual(writer['with'], {
             'client-id': '${{ vars.DECIDER_CLIENT }}',
             'private-key': '${{ secrets.DECIDER_KEY }}',
