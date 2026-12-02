@@ -28,6 +28,38 @@
       "status": "verified",
       "verifiedAt": "2026-12-02T02:25:59.475034+00:00",
       "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
+    },
+    "handoff": {
+      "destination": "handoff",
+      "expected": {
+        "producer": {
+          "repository": "closure-labs/xo-nixpkg",
+          "revision": "d07ecad0607ce204e23961c475eda4a17818198f",
+          "runAttempt": 1,
+          "runId": 46780438079,
+          "sourceRevision": "d07ecad0607ce204e23961c475eda4a17818198f",
+          "workflow": ".github/workflows/qualification.yml"
+        },
+        "reference": "ghcr.io/closure-labs/xo-nixpkg-products@sha256:f1ff289aae4405a68e00f6356906621a46fc53e32a80fb6fea86fbb0513c8ac2",
+        "sha256": "65845929145d3605fd0a73c93c66d1ec2f971b2702c5b65f80d6c89f86948b45"
+      },
+      "observed": {
+        "producer": {
+          "repository": "closure-labs/xo-nixpkg",
+          "revision": "d07ecad0607ce204e23961c475eda4a17818198f",
+          "runAttempt": 1,
+          "runId": 46780438079,
+          "sourceRevision": "d07ecad0607ce204e23961c475eda4a17818198f",
+          "workflow": ".github/workflows/qualification.yml"
+        },
+        "reference": "ghcr.io/closure-labs/xo-nixpkg-products@sha256:f1ff289aae4405a68e00f6356906621a46fc53e32a80fb6fea86fbb0513c8ac2",
+        "sha256": "65845929145d3605fd0a73c93c66d1ec2f971b2702c5b65f80d6c89f86948b45"
+      },
+      "productHash": "912898561785a7951a1690a0904900eb413a34d50fd99fa598eff7f19ac40700",
+      "schema": 1,
+      "status": "verified",
+      "verifiedAt": "2026-12-02T02:27:18.146888+00:00",
+      "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
     }
   },
   "schema": 2,
@@ -76,6 +108,22 @@
         }
       },
       "name": "cache",
+      "state": "complete"
+    },
+    {
+      "identity": {
+        "producer": {
+          "repository": "closure-labs/xo-nixpkg",
+          "revision": "d07ecad0607ce204e23961c475eda4a17818198f",
+          "runAttempt": 1,
+          "runId": 46780438079,
+          "sourceRevision": "d07ecad0607ce204e23961c475eda4a17818198f",
+          "workflow": ".github/workflows/qualification.yml"
+        },
+        "reference": "ghcr.io/closure-labs/xo-nixpkg-products@sha256:f1ff289aae4405a68e00f6356906621a46fc53e32a80fb6fea86fbb0513c8ac2",
+        "sha256": "65845929145d3605fd0a73c93c66d1ec2f971b2702c5b65f80d6c89f86948b45"
+      },
+      "name": "handoff",
       "state": "complete"
     }
   ]
