@@ -8,7 +8,7 @@
     "xo-rolling": 266,
     "xo-stable": 283
   },
-  "findingsHash": "6582145df11ddc41319fbb0ea11f5966a58df84e3b6cb6f596e9ca5f7b37e7e7",
+  "findingsHash": "0101a635857743af5e954bada1ca225e2e6160cf8b13516bd8715a146431ad9c",
   "policyHash": "2319b5e828e4b2b58d73dc8740f5713a61e6a23f3c58f5ee84129ddb7914fe48",
   "product": {
     "assets": {
@@ -67,7 +67,7 @@
       "policyId": "gitleaks-incoming-native-publication-v2",
       "policySha256": "6dc96d52c1c07569136546f4a61173ee0b378593dfe837a976228c2b9c8fbef6"
     },
-    "revision": "d87ee216c12068553b919041a8b3b7e56e64aa0f",
+    "revision": "f9b5e62e56f01362b21fce823a415db333da426e",
     "roots": {
       "automation-runtime": {
         "narHash": "sha256-MzSf6EHPjhjvqd1ny6dWRlJqRbTY6g3/v6k3zlQgWVI=",
@@ -92,12 +92,12 @@
     },
     "schema": 1
   },
-  "productHash": "dc20ba2c665df111921439fe409b5b2c778ef6efbd774d0e9a597cd1c4fb169d",
+  "productHash": "f860f4f6b7099bf0a08b9ef1843dd766f1459fed068ae5f0d78c1cb49c0f03b9",
   "purpose": "rolling",
   "qualificationAttempt": 1,
-  "qualificationRun": 46576844106,
+  "qualificationRun": 46773902831,
   "repository": "closure-labs/xo-nixpkg",
-  "scansHash": "c78d9f4bf96dccc6e7ffa7373c004b112855ffe5fa4e3c1cf633ad02a36ac439",
+  "scansHash": "7dbf07837f26d64097fdccd36835ef25b87030ea322b9384eacca2357b1d9ffb",
   "schema": 1,
-  "sourceRevision": "d87ee216c12068553b919041a8b3b7e56e64aa0f"
+  "sourceRevision": "f9b5e62e56f01362b21fce823a415db333da426e"
 }
