@@ -12,14 +12,13 @@ upstream_remote=${XO_NIXPKG_UPSTREAM_REMOTE:-https://github.com/vatesfr/xen-orch
 upstream_ref=${XO_NIXPKG_UPSTREAM_REF:-refs/heads/master}
 upstream_rev=${XO_NIXPKG_UPSTREAM_REV:-}
 upstream_date=${XO_NIXPKG_UPSTREAM_DATE:-}
-release_scan_pages=${XO_NIXPKG_RELEASE_SCAN_PAGES:-5}
 
 usage() {
   cat <<EOF
 Usage: $0 [--release|--rolling]
 
 Modes:
-  --release  Refresh the official XO channel pins with verified source cuts.
+  --release  Refresh official XO pins from the public release branch heads.
   --rolling  Refresh rolling from the current upstream master commit.
 EOF
 }
@@ -41,8 +40,8 @@ retry() {
   done
 }
 
-find_latest_releases() {
-  python3 "$repo_root/scripts/discover-xo-releases.py" --pin "$pin_file"
+resolve_release_branches() {
+  python3 "$repo_root/scripts/resolve-xo-release-branches.py" --pin "$pin_file"
 }
 
 prefetch_source() {
@@ -191,8 +190,8 @@ jq -e '
 ' "$pin_file" >/dev/null
 
 if [[ $mode == release ]]; then
-  releases=$(find_latest_releases) || {
-    printf 'Could not verify the official XO release sources in %s page(s)\n' "$release_scan_pages" >&2
+  releases=$(resolve_release_branches) || {
+    echo 'Could not resolve the official XO release branches' >&2
     exit 1
   }
   latest_version=$(jq -er '.[0].version' <<<"$releases")
@@ -262,7 +261,7 @@ else
     exit 0
   fi
   if [[ -z $upstream_date ]]; then
-    upstream_date=$(python3 "$repo_root/scripts/discover-xo-releases.py" --rolling-rev "$upstream_rev" | jq -er .date)
+    upstream_date=$(python3 "$repo_root/scripts/resolve-xo-release-branches.py" --rolling-rev "$upstream_rev" | jq -er .date)
   fi
   [[ $upstream_date =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo 'Invalid upstream commit date' >&2; exit 1; }
   baseline=${XO_NIXPKG_CURRENT_SOURCE:-}

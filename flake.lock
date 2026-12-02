@@ -19,9 +19,27 @@
     "root": {
       "inputs": {
         "nixpkgs": "nixpkgs",
+        "tack-source": "tack-source",
         "xo-latest": "xo-latest",
         "xo-rolling": "xo-rolling",
         "xo-stable": "xo-stable"
+      }
+    },
+    "tack-source": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795748364,
+        "narHash": "sha256-iRVnAKvQh5vC76QppovlxTklJf98EA+GYEY91loasy4=",
+        "owner": "manic-systems",
+        "repo": "tack",
+        "rev": "673997981720feebb3870645932b6cfe6657db9f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "manic-systems",
+        "repo": "tack",
+        "rev": "673997981720feebb3870645932b6cfe6657db9f",
+        "type": "github"
       }
     },
     "xo-latest": {

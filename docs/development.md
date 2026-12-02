@@ -188,36 +188,14 @@ performance limits.
 
 ## Updating xen-orchestra-ce
 
-Use the release updater to refresh both official package outputs. Discovery pins
-upstream master to one immutable SHA and reads its root `CHANGELOG.md` latest
-and stable badges. It then scans root changelog commits at that same snapshot,
-accepting only unscoped `feat: release [XO ]VERSION` subjects with an optional
-squash-merge PR suffix. Scoped package releases, technical releases and XO Lite
-releases do not qualify. Upstream uses conventional commit lint; its package
-bump tool emits scoped package commits and explicitly avoids tags.
-
-Each channel must also match the first released heading and latest badge at its
-own immutable release commit. These two changelog contexts determine canonical
-versions. Numeric subject typos produce an explicit diagnostic, rather than
-becoming package versions: upstream PR #10689 says `9.10.0`, while both contexts
-identify `6.10.0`. There is no SHA-specific exception. Missing badges, contradictory
-or duplicate channel metadata, and ambiguous release cuts in the fetched history
-batch stop discovery; this is not an exhaustive search of unbounded history.
-Cuts whose subject version and first released heading both name unrelated
-versions are skipped before applying current channel-layout validation, so old
-changelog formats do not block discovery. Current-channel candidates remain
-strictly validated even when the subject version is a typo. The
-`excludedStableVersions` policy remains a guard: disagreement with upstream's
-explicit stable badge requires review instead of silently selecting another
-stable version. Both latest and stable downgrades are refused. When the
-stable source cut is absent from master, discovery looks for the public
-`release-MAJOR.MINOR` and `release-VERSION` branches and scans their immutable
-heads. A maintenance cut can use a `fix: release VERSION` subject or a local
-stable badge. Its first released heading and its local badge must still agree
-with the master stable badge. If the announced stable version is newer than
-the pinned version and has no verified cut in either history, discovery
-reports the gap, retains the stable pin, and can advance the verified latest
-release.
+The release updater reads the `latest` and `stable` badges from the root
+`CHANGELOG.md` at a public `master` revision. For each newer announced version,
+Tack resolves Vates’s `release-MAJOR.MINOR` branch to an immutable commit. The
+first changelog section at that commit must name the announced version. A branch
+that is missing or still shows a different version leaves the channel at its
+existing pin. An already pinned version keeps its original commit when the
+release branch advances. Both channels reject downgrades, and
+`excludedStableVersions` still guards stable promotion.
 
 ```bash
 nix run .#update-xo-release
@@ -229,20 +207,16 @@ nix run .#ci
 The script atomically updates only the affected channel entries in
 `nix/sources/xen-orchestra.json`, their matching immutable flake inputs, and
 their lock nodes. Existing Yarn dependency hashes are reused when their lock
-files did not change. Discovery reads bounded paginated responses without
-placing JSON on the command line. API and changelog reads use bounded retries,
-request deadlines and a 16 MiB response cap; five pages are scanned by default
-(`XO_NIXPKG_RELEASE_SCAN_PAGES` accepts 1–20). Rolling date discovery shares the
-same commit metadata transport and verifies the response SHA against the exact
-resolved revision. A discovery or source-validation failure precedes pin writes;
-unchanged channels require no source prefetch or package build. CI recognizes
-this generated pin/flake/lock cohort and builds only the changed channels.
+files did not change. A source verification failure precedes pin writes, and
+unchanged channels require no package build. CI recognizes this generated
+pin, flake, and lock change and builds only the changed channels.
 
 Each newly detected release gets a version-specific pull request with a review
 request. An approval on the current head commit from a maintainer with write,
 maintain, or admin repository permission is required before trusted automation
-enrolls it in the merge queue. After the gated merge, automation creates only
-the immutable XO package tag; legacy `latest` and `stable` Git tags are not moved.
+enrolls it in the merge queue. Reviewed publication can create an immutable XO
+package tag when the `latest` version changes. Consumers of `stable` select
+that output from an immutable xo-nixpkg project release.
 
 To refresh `rolling` to upstream HEAD for troubleshooting, run:
 
