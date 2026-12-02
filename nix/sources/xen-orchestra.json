@@ -19,8 +19,8 @@
       "docsYarnHash": "sha256-g/rB7fqBHgv94XI3OakCIaebzNe6pyK6Wmlx0cLWNSk="
     },
     "rolling": {
-      "version": "unstable-2026-11-30",
-      "rev": "ed86fbec1730ed7a1668e695f9649f117b6aa9e0",
+      "version": "unstable-2026-12-01",
+      "rev": "6f91a90299264cac3f795ebdde711c8b5119bc04",
       "yarnHash": "sha256-YSZL9uHQdvJWr22KUfcQ4ODLEQJOYGS+1L/RQYMjetQ=",
       "docsYarnHash": "sha256-zQ3eC8lmtMGptrQfX+kSHkTx3qs+spafpmp2x4UW9L4="
     }
