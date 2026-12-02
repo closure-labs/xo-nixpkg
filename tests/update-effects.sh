@@ -52,6 +52,10 @@ run_effect() {
   XO_NIXPKG_FLAKE_FILE="$temporary/flake.nix" \
     bash "$root/ci/update-xo.sh" "$mode" "$output"
   grep -Fx "changed_channels=$expected" "$output" >/dev/null
+  if [[ $channels == stable ]]; then
+    grep -Fx 'version=9.0.0' "$output" >/dev/null
+    grep -Fx 'rev=2222222222222222222222222222222222222222' "$output" >/dev/null
+  fi
   rm -f "$output"
 }
 

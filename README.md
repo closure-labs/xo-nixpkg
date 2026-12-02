@@ -72,8 +72,8 @@ tags:
 - `latest` is the newest official Xen Orchestra release.
 - `stable` is the newest preceding official Xen Orchestra release that has not
   been excluded for a known release-blocking defect. The updater retains the
-  existing stable pin when it cannot verify the newer stable release's public
-  source cut.
+  existing stable pin until the announced version appears at the head of Vates’s
+  public release branch.
 - `rolling` follows the newest upstream `master` commit that has passed this
   repository's pull-request CI. It is intended for troubleshooting and
   development.

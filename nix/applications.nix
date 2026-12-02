@@ -3,6 +3,7 @@
   pkgs,
   nixpkgsPath,
   planRunner,
+  tack,
 }:
 
 let
@@ -569,7 +570,7 @@ rec {
   updateXo = mkRepositoryApplication {
     name = "xo-nixpkg-update-xo";
     script = ../ci/update-xo.sh;
-    runtimeInputs = updateRuntimeInputs;
+    runtimeInputs = updateRuntimeInputs ++ [ tack ];
     prelude = ''
       export XO_NIXPKG_NIXPKGS_PATH="''${XO_NIXPKG_NIXPKGS_PATH:-${nixpkgsPath}}"
       export XO_NIXPKG_UPDATE_IN_DEV_SHELL=1

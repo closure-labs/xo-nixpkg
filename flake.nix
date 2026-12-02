@@ -12,6 +12,10 @@ rec {
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    tack-source = {
+      url = "github:manic-systems/tack/673997981720feebb3870645932b6cfe6657db9f";
+      flake = false;
+    };
     xo-latest = {
       url = "github:vatesfr/xen-orchestra/ed86fbec1730ed7a1668e695f9649f117b6aa9e0";
       flake = false;
@@ -30,6 +34,7 @@ rec {
     {
       self,
       nixpkgs,
+      tack-source,
       xo-latest,
       xo-rolling,
       xo-stable,
@@ -115,6 +120,7 @@ rec {
           flakePlanRunner = pkgs.callPackage ./nix/flake-plan-runner.nix { };
           applications = import ./nix/applications.nix {
             inherit binaryCache pkgs;
+            tack = pkgs.callPackage "${tack-source}/nix/package.nix" { };
             nixpkgsPath = nixpkgs.outPath;
             planRunner = flakePlanRunner;
           };
@@ -199,6 +205,7 @@ rec {
           pkgs = nixpkgs.legacyPackages.${system};
           applications = import ./nix/applications.nix {
             inherit binaryCache pkgs;
+            tack = pkgs.callPackage "${tack-source}/nix/package.nix" { };
             nixpkgsPath = nixpkgs.outPath;
             planRunner = self.packages.${system}.flake-plan-runner;
           };
@@ -259,6 +266,7 @@ rec {
           pkgs = nixpkgs.legacyPackages.${system};
           applications = import ./nix/applications.nix {
             inherit binaryCache pkgs;
+            tack = pkgs.callPackage "${tack-source}/nix/package.nix" { };
             nixpkgsPath = nixpkgs.outPath;
             planRunner = self.packages.${system}.flake-plan-runner;
           };
