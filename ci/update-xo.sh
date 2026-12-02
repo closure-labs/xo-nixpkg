@@ -46,7 +46,11 @@ elif [[ $before_flake != "$(sha256sum "$flake_file")" ]]; then
 fi
 
 channel=latest
-[[ $mode == --release ]] || channel=rolling
+if [[ $mode != --release ]]; then
+  channel=rolling
+elif [[ $changed_channels == stable ]]; then
+  channel=stable
+fi
 version=$(jq -er ".channels.$channel.version" "$pin_file")
 rev=$(jq -er ".channels.$channel.rev" "$pin_file")
 stable_version=$(jq -er '.channels.stable.version' "$pin_file")

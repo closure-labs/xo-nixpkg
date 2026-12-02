@@ -125,7 +125,7 @@ full run when no prepared output is supplied. CI checks:
 - transient update-branch push retry without pull-request mutation after a
   persistent failure
 - cache configuration consistency and `automation-runtime` selection
-- file-backed release discovery above process argument limits and publication
+- Tack release-branch selection, delayed stable promotion, and publication
   manifests with arbitrary positive output counts
 - closure-composition checks for packaged child commands
 - `nix flake check`
