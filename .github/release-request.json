@@ -4,11 +4,11 @@
   "environment": "publication",
   "findingCounts": {
     "libvhdi": 1,
-    "xo-latest": 287,
-    "xo-rolling": 266,
-    "xo-stable": 283
+    "xo-latest": 302,
+    "xo-rolling": 281,
+    "xo-stable": 298
   },
-  "findingsHash": "0101a635857743af5e954bada1ca225e2e6160cf8b13516bd8715a146431ad9c",
+  "findingsHash": "2d9029cfc1a46c720e6e9a7e14f5a8a56902b35248e2f2acc5a3e565518b0635",
   "policyHash": "2319b5e828e4b2b58d73dc8740f5713a61e6a23f3c58f5ee84129ddb7914fe48",
   "product": {
     "assets": {
@@ -16,24 +16,24 @@
       "libvhdi--derivations.json": "6ce37037622e127e4687b1737580be8e152b1ef62ffe4df1aafa6a153e2ca4a1",
       "libvhdi--inventory.json": "7c31895363571f148374aee0124a33cc60145f954938167034c2321884fcd36b",
       "libvhdi--runtime.cdx.json": "73640df4b64bf959c083a5dff45d8a786801fe02f4f14e7cb56a47bbed5d2682",
-      "xo-latest--closure.json": "1d2911ab90953608be987b7b182a67d1f723abda07f3c6f767d071c31ce503c5",
-      "xo-latest--derivations.json": "bedf4cabb70ceeab0b77f74fbc6670b6661c5079f6aa5d5120abb91e9d168768",
-      "xo-latest--inventory.json": "b25bd35a5ee75a96b86c0b11a1af7d0f827bf10d70fab86d7e1612c2c6ce4e21",
+      "xo-latest--closure.json": "aca2ec83ab1d385c850da6f9595dfe2997b8a4f9cd315a2b858b1242d9eba40a",
+      "xo-latest--derivations.json": "0f3a23b6d3bbaf39c9617ceeb7471c575f03aa2361fd0c2e51a731d723abb397",
+      "xo-latest--inventory.json": "c3f3b33e35a3819b6953c5d2e61f7ba8028fae0e19cef3f9cc5def99d735597b",
       "xo-latest--runtime.cdx.json": "95e432718ae4378654d55c8a7ca7ed686e1714610040763191cfc05e3d86bb18",
       "xo-latest--supply-protector--SHA256SUMS": "cedc709f9408d6922f746305746d85902e2f95e0e2229905cf043d779a742778",
       "xo-latest--supply-protector--assertion.json": "2d99d5395ba117e4318cceacc029b00c8061d135902d3ca916f73fdc4fa903d9",
       "xo-latest--supply-protector--closure.graph": "eccdb0e49dcdea66e2b55b5e72b7529a31ad477c35dd373620516b5d09a48d25",
       "xo-latest--supply-protector--xen-orchestra.cdx.json": "e33c1a0a03340d6b0ce2b341d99da9267aba04f97e84ce4ff04d783f75d64787",
       "xo-latest--supply-protector--xen-orchestra.spdx.json": "3dc68dbe7b2112728bc457c31193949f02e596fa492b1a526e1875c8b24f432f",
-      "xo-rolling--closure.json": "0ffe86c899d75470610b56ea57977c005ae173b07334a590537d08709cd7e52a",
-      "xo-rolling--derivations.json": "aa94e88a66d0e482fbbaea3cda53b726571297d3bfd60577eaa455dca5ea0256",
-      "xo-rolling--inventory.json": "2fba901c516a3d6f6c78094f282cbf9b833ded717b0cfbe45ec741de3e1c22bb",
-      "xo-rolling--runtime.cdx.json": "1e4ec7dd3a31bf483c9c5849c41fd5c53e9fa07fd83ef77b315ede531be868ae",
-      "xo-rolling--supply-protector--SHA256SUMS": "63502ef1eda276a9958001ed4d7a15a6ca3c8289c9886ce67506cc9b8f774d5b",
-      "xo-rolling--supply-protector--assertion.json": "320d026c907681eb9d2eaba5640271304a4c9bd386e3e0589ebd1d58660e9265",
-      "xo-rolling--supply-protector--closure.graph": "a4a373ea286df9c4b6972114c7a8d719dbe52bb5e868470e5cfa39a8da71db67",
-      "xo-rolling--supply-protector--xen-orchestra.cdx.json": "bd0b1831ee2d1f9f71a18c17f8cb14a2449df3f2857a9ecae28d7f95bc91410b",
-      "xo-rolling--supply-protector--xen-orchestra.spdx.json": "44e59f51eb1a09780fad36a3e077a9f1e713a784fc9871a20e429cda482fd38a",
+      "xo-rolling--closure.json": "76c0b5daa4a46367d333f35bce341eb8626b12db709463475ce94222a80967cd",
+      "xo-rolling--derivations.json": "2cc737f7db572920d949462c5b77ae4ad9a3622973851191566abeb792ede8c2",
+      "xo-rolling--inventory.json": "f9822a4fe7eb27c0a4aa9cf1e8ba504ad9dd056c8c87d858528de35e9be31506",
+      "xo-rolling--runtime.cdx.json": "799329b7fb1e919c4890e029c71891206a08dff209367e440cbba6c462609ef7",
+      "xo-rolling--supply-protector--SHA256SUMS": "9f663b5c65fd1e59582036911cc250deea8caca8834346553efb4fdd6669f492",
+      "xo-rolling--supply-protector--assertion.json": "b352ceb09b69bf329f502d15a8bef3c6da8866cb9496202c7b68963ec175eb03",
+      "xo-rolling--supply-protector--closure.graph": "1c8d1a644ed58eaf263ca9ff7a8d6de9b35e107446aeecf8e63d6d9b8df97774",
+      "xo-rolling--supply-protector--xen-orchestra.cdx.json": "e5c5bc63466b4fd9ec8580a9198f38a394ac41b76dc064691a1528e254ada58a",
+      "xo-rolling--supply-protector--xen-orchestra.spdx.json": "d546caf7a33cdf143bba5b52407a99d775ac3930a3b0213e5d17608373ff259a",
       "xo-stable--closure.json": "adfc1930719b10bb792de930a960b61054737a2460036b593e466a3b458908d4",
       "xo-stable--derivations.json": "8ee20060a6324f64653ba6df3ebe04933d09a781d019ce0c8cd3ca22f2a0fe07",
       "xo-stable--inventory.json": "3f9c60dbbc6b4066d33515c11cf37b91acf67dd32826ef8cd24973e371af44bb",
@@ -54,8 +54,8 @@
         "storePath": "/nix/store/8hja8h8727f8mrsgjl11bkplhdmmpwq0-xen-orchestra-ce-6.11.0"
       },
       "xo-rolling": {
-        "narHash": "sha256-XpnLFAJcTWoolZI8ZzrVKBuGSArEVT38cgmNzMTgwLY=",
-        "storePath": "/nix/store/5pwgpn1zdvwxwhzsf3dmcw8bb3wqqwpr-xen-orchestra-ce-unstable-2026-11-30"
+        "narHash": "sha256-m/9tKIVGdzp9VxCoKevjCdoUvU1uh8ng3bRiuhDR8q0=",
+        "storePath": "/nix/store/jkzzvbhrd5xrx9r3ldvwqpq3gd6aaldh-xen-orchestra-ce-unstable-2026-12-01"
       },
       "xo-stable": {
         "narHash": "sha256-do+9n7Dsn+71KbcQMBeCohG5Vv3ZpBFfm4aLcBnCo2E=",
@@ -67,12 +67,12 @@
       "policyId": "gitleaks-incoming-native-publication-v2",
       "policySha256": "6dc96d52c1c07569136546f4a61173ee0b378593dfe837a976228c2b9c8fbef6"
     },
-    "revision": "ceeffe3ca4db9d6425a321b03600f03e37ee297e",
+    "revision": "bc6e10ced510a6a0f8e1cb4f0c95a4ff29cfd27f",
     "roots": {
       "automation-runtime": {
-        "narHash": "sha256-5bD61nYEDF7QTQQ9OzWBxGT7g6IUagF87w/c5jmEPAI=",
+        "narHash": "sha256-v1fCPEOpbEAgmaSh4sEKAgHrmuXvzXsn6ftCsTDJlas=",
         "profile": "xo-latest",
-        "storePath": "/nix/store/j3zhdnvqjrkiw06ga33wyi8shiqmgmax-xo-nixpkg-automation-runtime-0.10.3"
+        "storePath": "/nix/store/nw7n65c38lmz5j6km4zy1l7cvwap1pjn-xo-nixpkg-automation-runtime-0.10.3"
       },
       "supply-protector-latest": {
         "narHash": "sha256-n5Ba5JXUw8cDeBUxWzGdeuUg6OGtcxuWC0RCV+vm2JI=",
@@ -80,9 +80,9 @@
         "storePath": "/nix/store/fhl7x1r1xs6d8h2bb1rhl1ixnva4r48m-xo-latest-supply-protector-6.11.0"
       },
       "supply-protector-rolling": {
-        "narHash": "sha256-SXOaiqQQREmZuR5JaQNyoYlWfPcmVYkH+FFaZKc6dok=",
+        "narHash": "sha256-GpCvlVf8TpqJs2B2xAp4sKlC87sYAWfuyFfHX6jRLOg=",
         "profile": "xo-rolling",
-        "storePath": "/nix/store/8qpwp0vx529xry3015dcb8gs45cvhhgj-xo-rolling-supply-protector-unstable-2026-11-30"
+        "storePath": "/nix/store/lqisdianlw3aa0ii9hpvi2k2hvzgs3b7-xo-rolling-supply-protector-unstable-2026-12-01"
       },
       "supply-protector-stable": {
         "narHash": "sha256-1u8coX4FQehP4uqHzeiwFGnqwKxhBom57K4xByV4HAw=",
@@ -92,12 +92,12 @@
     },
     "schema": 1
   },
-  "productHash": "81afebe2c1eee96ba970d8ad8e7dfc3b3fd1ee1b26fa251f9836b8546a8505b0",
+  "productHash": "b0ad21a820742462df5052a57b56313c7e56c516c2b483f2c86428c94d7a4f1d",
   "purpose": "rolling",
   "qualificationAttempt": 1,
-  "qualificationRun": 46796633946,
+  "qualificationRun": 47040390907,
   "repository": "closure-labs/xo-nixpkg",
-  "scansHash": "fa790f04d8ae21e6e4594778d7ae7cc71d2d811685b54d1bc3672feb7605cab0",
+  "scansHash": "d86e6ad8f86540b41128a4edf17bdca01283b359691afc1797b2127927066881",
   "schema": 1,
-  "sourceRevision": "ceeffe3ca4db9d6425a321b03600f03e37ee297e"
+  "sourceRevision": "bc6e10ced510a6a0f8e1cb4f0c95a4ff29cfd27f"
 }
