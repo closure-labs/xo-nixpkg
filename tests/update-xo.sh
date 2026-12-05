@@ -213,7 +213,7 @@ echo 'XO source pin is below the security minimum' >&2
 exit 1
 SH
 chmod +x "$temporary/bin/nix"
-XO_NIXPKG_CURRENT_SOURCE= \
+XO_NIXPKG_CURRENT_SOURCE='' \
   PREFETCH_NIX_LOG="$temporary/prefetch-nix.log" \
   XO_NIXPKG_NIXPKGS_PATH=/nix/store/test-nixpkgs run_update --release
 jq -e --arg rev "$latest_rev" '.channels.stable.fallbackToLatest and
