@@ -188,6 +188,19 @@ class ParentDatabaseTests(unittest.TestCase):
             self.assertEqual(len(observation['subjects']), len(subjects))
             self.assertEqual(len(subjects), 3 if profile == 'xo-latest' else 1 if profile == 'libvhdi' else 2)
 
+    def read_compact_scan_evidence(self, product):
+        serialized_scans = (self.output / 'scans.json').read_text()
+        self.assertEqual(len(serialized_scans.splitlines()), 1)
+        scans = json.loads(serialized_scans)
+        for profile in product['products']:
+            serialized_handoff = (self.output / f'handoff-{profile}.json').read_text()
+            self.assertEqual(len(serialized_handoff.splitlines()), 1)
+            handoff = json.loads(serialized_handoff)
+            self.assertEqual(handoff['scans'], scans)
+            self.assertEqual(handoff['product'], product)
+            self.assertEqual(handoff['channel'], profile)
+        return scans
+
     def seed_refresh(self):
         qualify.main()
         source = self.output
@@ -205,7 +218,7 @@ class ParentDatabaseTests(unittest.TestCase):
         self.assertEqual(len({directory for _, directory, _ in self.inventories}), 4)
         self.assertEqual(len(self.transport_exports), 1)
         product = json.loads((self.output / 'product.json').read_text())
-        scans = json.loads((self.output / 'scans.json').read_text())
+        scans = self.read_compact_scan_evidence(product)
         self.assert_profile_subjects(scans, product)
         self.assertEqual(set(self.transport_exports[0]),
                          {root['storePath'] for root in product['products'].values()} |
@@ -253,8 +266,9 @@ class ParentDatabaseTests(unittest.TestCase):
         self.assertEqual((self.output / 'product.json').read_bytes(), product_before)
         self.assertEqual((source / 'product.json').read_bytes(), product_before)
         self.assertEqual((source / 'scans.json').read_bytes(), scan_before)
-        scans = json.loads((self.output / 'scans.json').read_text())
-        self.assert_profile_subjects(scans, json.loads(product_before))
+        product = json.loads(product_before)
+        scans = self.read_compact_scan_evidence(product)
+        self.assert_profile_subjects(scans, product)
         self.assertEqual(self.realised, [], 'SBOM refresh realized package roots')
         self.assertEqual(len(list(self.output.glob('handoff-*.json'))), 4)
 
