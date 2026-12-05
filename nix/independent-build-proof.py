@@ -121,6 +121,46 @@ def nar_hash(path, deadline):
     return "sha256-" + base64.b64encode(digest.digest()).decode(), size
 
 
+def profile_roots(profiles):
+    roots = {}
+    for profile in PROFILES:
+        item = profiles[profile]
+        identity = (store_path(item["drv"]), store_path(item["output"]))
+        roots.setdefault(identity, []).append(profile)
+    require(len({drv for drv, _ in roots}) == len(roots) == len({output for _, output in roots}))
+    require(all(names == ["latest", "stable"] for names in roots.values() if len(names) > 1))
+    return roots
+
+
+def realize_roots(plan, nix, deadline):
+    roots = profile_roots(plan)
+    root_drvs = {drv for drv, _ in roots}
+    root_outputs = [output for _, output in roots]
+    absent(root_outputs)
+    print("stage: dependencies-only", flush=True)
+    dependencies = sorted({item for names in roots.values()
+                           for item in inputs(plan[names[0]]["description"], root_drvs)})
+    command(nix + ["build", "--no-link", "--no-write-lock-file", *dependencies], deadline, 75 * 60, False)
+    absent(root_outputs)
+
+    results = {}
+    for (drv, output), names in roots.items():
+        print("stage: fresh-offline-root-" + "+".join(names), flush=True)
+        absent([output])
+        command(nix + ["build", "--offline", "--option", "substitute", "false", "--no-link", drv + "^out"],
+                deadline, 50 * 60, False)
+        require(command(["nix-store", "--query", "--deriver", output], deadline) == drv)
+        actual_hash, size = nar_hash(output, deadline)
+        info = json.loads(command(nix + ["path-info", "--json", "--json-format", "1", output], deadline))
+        require(isinstance(info, dict) and set(info) == {output})
+        entry = info[output]
+        require(entry["narHash"] == actual_hash and entry["narSize"] == size)
+        for profile in names:
+            results[profile] = {"drv": drv, "output": output, "narHash": actual_hash, "narSize": size,
+                                "freshOfflineBuild": True, "installChecks": True}
+    return results
+
+
 def build(leg, destination):
     require(leg in ("A", "B"))
     require(os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted")
@@ -146,29 +186,7 @@ def build(leg, destination):
         raw = json.loads(command(nix + ["derivation", "show", drv], deadline))
         description = exact_derivation(raw, drv, output)
         plan[profile] = {"drv": drv, "output": output, "description": description}
-    root_drvs = {item["drv"] for item in plan.values()}
-    root_outputs = [item["output"] for item in plan.values()]
-    require(len(root_drvs) == len(root_outputs) == 3 and len(set(root_outputs)) == 3)
-    absent(root_outputs)
-    print("stage: dependencies-only", flush=True)
-    dependencies = sorted({item for root in plan.values() for item in inputs(root["description"], root_drvs)})
-    command(nix + ["build", "--no-link", "--no-write-lock-file", *dependencies], deadline, 75 * 60, False)
-    absent(root_outputs)
-    results = {}
-    for profile in PROFILES:
-        print("stage: fresh-offline-root-" + profile, flush=True)
-        item = plan[profile]
-        absent([item["output"]])
-        command(nix + ["build", "--offline", "--option", "substitute", "false", "--no-link", item["drv"] + "^out"],
-                deadline, 50 * 60, False)
-        require(command(["nix-store", "--query", "--deriver", item["output"]], deadline) == item["drv"])
-        actual_hash, size = nar_hash(item["output"], deadline)
-        info = json.loads(command(nix + ["path-info", "--json", "--json-format", "1", item["output"]], deadline))
-        require(isinstance(info, dict) and set(info) == {item["output"]})
-        entry = info[item["output"]]
-        require(entry["narHash"] == actual_hash and entry["narSize"] == size)
-        results[profile] = {"drv": item["drv"], "output": item["output"], "narHash": actual_hash,
-                            "narSize": size, "freshOfflineBuild": True, "installChecks": True}
+    results = realize_roots(plan, nix, deadline)
     if leg == "A":
         print("stage: nixos-service-test", flush=True)
         command(nix + ["build", "--no-link", "--no-write-lock-file", ".#checks.x86_64-linux.xo-server-service"],
@@ -191,6 +209,9 @@ def compare(first, second):
             require(store_path(item["output"]) not in OLD and store_path(item["drv"]).endswith(".drv"))
             require(re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", item["narHash"]))
             require(type(item["narSize"]) is int and 0 < item["narSize"] <= 3 * 1024**3)
+        for names in profile_roots(receipt["profiles"]).values():
+            if len(names) > 1:
+                require(receipt["profiles"][names[0]] == receipt["profiles"][names[1]])
     require(first["bootId"] != second["bootId"] and first["serviceTest"] is True)
     for key in ("revision", "runId", "runAttempt", "nixVersion", "profiles"):
         require(first[key] == second[key])

@@ -71,12 +71,18 @@ tags:
 
 - `latest` is the newest official Xen Orchestra release.
 - `stable` is the newest preceding official Xen Orchestra release that has not
-  been excluded for a known release-blocking defect. The updater retains the
-  existing stable pin until the announced version appears at the head of Vates’s
-  public release branch.
+  been excluded for a known release-blocking defect and meets the minimum secure
+  version. If the existing stable pin becomes ineligible before a verified
+  stable replacement is available, `stable` temporarily uses `latest`.
 - `rolling` follows the newest upstream `master` commit that has passed this
   repository's pull-request CI. It is intended for troubleshooting and
   development.
+
+**Security update for `stable` users.** Release `v0.10.3` pins affected XO 6.9.1.
+Update your locked input to `v0.10.4` when available, or select the XO 6.11.0
+`latest` build now. The patched `stable` output temporarily uses XO 6.11.0
+while the public Vates stable branch catches up.
+[Vates advisory VSA-2026-062](https://docs.vates.tech/security-advisories/advisories/2026/vates-sa-2026-062/#resolution)
 
 `xen-orchestra-ce`, `xen-orchestra-ce-latest`,
 `xen-orchestra-ce-stable`, and `xen-orchestra-ce-rolling` are descriptive

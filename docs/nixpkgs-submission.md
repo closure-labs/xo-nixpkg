@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Nixpkgs Submission Guide
 
-This guide covers submission prep for packages tracked from this repository.
+Submit `libvhdi` first as a standalone Nixpkgs package. Closure Labs owns
+`xo-nixpkg` and its release channels, signed cache, and supply-chain evidence.
+Revisit a single-release Xen Orchestra package after the blockers below are resolved.
 
 ## Current Scope
 
@@ -16,6 +18,11 @@ Nixpkgs expression, but FUSE 2 is end-of-life and was removed from Nixpkgs;
 this local compatibility exception does not imply eligibility for upstream
 submission. Resolve the upstream binding migration or agree an explicit
 maintenance approach before proposing XO to Nixpkgs. Libvhdi remains on FUSE 3.
+
+The standalone XO package also needs to evaluate with import from derivation
+disabled. `nix/yarn-platform-tools.nix` currently reads `yarn.lock` during
+evaluation. Use checked-in tool metadata or resolve the tools during the build
+when switching the source to a Nixpkgs fetcher.
 
 ## Prerequisites
 
@@ -102,7 +109,9 @@ git push origin xen-orchestra-ce-init
 
 If `libvhdi` is not yet in nixpkgs, prepare it from `nix/libvhdi.nix` and
 replace the injected `source` argument with the corresponding nixpkgs
-`fetchurl` expression. Keep FUSE3 as its sole FUSE dependency.
+`fetchurl` expression with the flat hash of the release archive. Keep FUSE 3
+as its sole FUSE dependency. Run the upstream suite and a downstream test
+that opens a representative disk image before advertising support.
 
 ## References
 

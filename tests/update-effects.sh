@@ -26,7 +26,7 @@ for channel in ${EFFECT_CHANNELS:-}; do
     '.channels[$channel].rev = $rev | .channels[$channel].version = $version' \
     "$pin_file" >"$temporary_pin"
   mv "$temporary_pin" "$pin_file"
-  sed -i "s|github:vatesfr/xen-orchestra/$old_rev|github:vatesfr/xen-orchestra/$rev|" "$flake_file"
+  sed -i "/^    xo-$channel = {/,/^    };/s|github:vatesfr/xen-orchestra/$old_rev|github:vatesfr/xen-orchestra/$rev|" "$flake_file"
 done
 SH
 chmod +x "$temporary/fake-update.sh"

@@ -193,9 +193,13 @@ The release updater reads the `latest` and `stable` badges from the root
 Tack resolves Vates’s `release-MAJOR.MINOR` branch to an immutable commit. The
 first changelog section at that commit must name the announced version. A branch
 that is missing or still shows a different version leaves the channel at its
-existing pin. An already pinned version keeps its original commit when the
-release branch advances. Both channels reject downgrades, and
-`excludedStableVersions` still guards stable promotion.
+existing pin if it remains eligible. `minimumSecureVersion` guards both official
+pins, and `excludedStableVersions` also guards the stable pin. When no eligible
+stable source is available, the updater records `fallbackToLatest` and gives
+`stable` the verified `latest` pin. The next eligible Vates stable cut restores
+the independent pin, even when its version is lower than the temporary fallback.
+An already pinned official version keeps its original commit when the release
+branch advances. If `latest` has no eligible pin, the updater fails before writing.
 
 ```bash
 nix run .#update-xo-release
