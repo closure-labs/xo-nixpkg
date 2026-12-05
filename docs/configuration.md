@@ -34,9 +34,11 @@ Commit the resulting `flake.lock`. The input exposes these primary packages on
   trusted-queue, and updater applications
 
 The descriptive aliases `xen-orchestra-ce-latest`,
-`xen-orchestra-ce-stable`, and `xen-orchestra-ce-rolling` resolve to the same
-three derivations. Channels are outputs of the locked input, so switching
-channels does not require following a moving Git tag.
+`xen-orchestra-ce-stable`, and `xen-orchestra-ce-rolling` resolve to their
+corresponding channel outputs. `stable` can temporarily share the `latest`
+package when the previous stable pin is affected by a security advisory.
+Channels are outputs of the locked input, so switching channels does not
+require following a moving Git tag.
 
 ## Install packages on NixOS
 

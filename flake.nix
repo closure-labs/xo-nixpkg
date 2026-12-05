@@ -21,7 +21,7 @@ rec {
       flake = false;
     };
     xo-stable = {
-      url = "github:vatesfr/xen-orchestra/5999d53e0b6172820567a1caee67da798e5a673f";
+      url = "github:vatesfr/xen-orchestra/ed86fbec1730ed7a1668e695f9649f117b6aa9e0";
       flake = false;
     };
     xo-rolling = {
@@ -93,6 +93,7 @@ rec {
             let
               pin = sourcePins.xenOrchestra.channels.${channel};
             in
+            assert pkgs.lib.assertMsg (source.rev == pin.rev) "XO ${channel} flake input disagrees with its source pin";
             pkgs.callPackage ./default.nix {
               # Upstream XO still uses fuse-native's FUSE 2 API. Keep the
               # compatibility leaf private; libvhdi and pkgs.fuse stay on v3.

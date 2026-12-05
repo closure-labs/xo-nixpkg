@@ -138,6 +138,31 @@ class PublishReadback(unittest.TestCase):
         self.assertLess(next(i for i, c in enumerate(calls) if c[0] == 'cachix'),
                         calls.index(remote[0]))
 
+    def test_latest_and_stable_can_share_one_approved_identity(self):
+        self.product['products']['stable'] = dict(self.product['products']['latest'])
+        (self.work / 'product.json').write_text(json.dumps(self.product))
+        del self.local[self.paths[1]]
+
+        result, calls = self.run_leaf()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[-1] for call in calls if call[0] == 'nix-store'], list(self.local))
+        self.assertEqual([call[3:] for call in calls if call[0] == 'cachix'], [list(self.local)])
+        remote = [call for call in calls if call[0] == 'nix' and '--store' in call]
+        self.assertEqual(len(remote), 1)
+        self.assertEqual(remote[0][-len(self.local):], list(self.local))
+
+    def test_conflicting_latest_and_stable_hashes_stop_before_restore(self):
+        self.product['products']['stable'] = dict(self.product['products']['latest'],
+                                                  narHash='sha256-' + 'B' * 43 + '=')
+        (self.work / 'product.json').write_text(json.dumps(self.product))
+
+        result, calls = self.run_leaf()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Conflicting approved root identities', result.stderr)
+        self.assertEqual(calls, [['xo-nixpkg-publication-gate']])
+
     def test_array_format_retains_exact_path_identity(self):
         result, _ = self.run_leaf([{'path': path, 'narHash': value}
                                    for path, value in reversed(list(self.local.items()))])

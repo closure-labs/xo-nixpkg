@@ -82,6 +82,77 @@ class ReleaseBranches(unittest.TestCase):
         self.assertEqual(self.discover()[1], {'version': '6.9.1', 'sha': OLD_STABLE})
         self.assertEqual(self.branch_reads, ['release-6.11'])
 
+    def test_excluded_latest_cannot_be_used_as_stable(self):
+        self.pin['minimumSecureVersion'] = '6.10.2'
+        self.pin['excludedStableVersions'].append('6.11')
+        self.context[STABLE] = release('6.10.0')
+        with self.assertRaisesRegex(ValueError, 'excluded from use as stable'):
+            self.discover()
+
+    def test_affected_stable_falls_back_to_latest_while_release_branch_lags(self):
+        self.pin['minimumSecureVersion'] = '6.10.2'
+        self.context[STABLE] = release('6.10.0')
+        self.assertEqual(self.discover(), [
+            {'version': '6.11.0', 'sha': LATEST},
+            {'version': '6.11.0', 'sha': LATEST, 'fallbackToLatest': True},
+        ])
+
+    def test_excluded_stored_stable_falls_back_even_when_it_meets_security_floor(self):
+        self.pin['minimumSecureVersion'] = '6.9.0'
+        self.pin['excludedStableVersions'].append('6.9.1')
+        self.context[STABLE] = release('6.10.0')
+        self.assertEqual(self.discover()[1], {
+            'version': '6.11.0', 'sha': LATEST, 'fallbackToLatest': True,
+        })
+
+    def test_published_stable_below_security_floor_cannot_replace_fallback(self):
+        self.pin['minimumSecureVersion'] = '6.10.3'
+        self.pin['channels']['latest'] = {'version': '6.11.0', 'rev': LATEST}
+        self.pin['channels']['stable'] = {
+            'version': '6.11.0', 'rev': LATEST, 'fallbackToLatest': True,
+        }
+        self.assertEqual(self.discover()[1], {
+            'version': '6.11.0', 'sha': LATEST, 'fallbackToLatest': True,
+        })
+
+    def test_fails_when_neither_stable_nor_resolved_latest_meets_security_floor(self):
+        self.pin['minimumSecureVersion'] = '6.10.2'
+        self.refs.pop('refs/heads/release-6.11')
+        self.context[STABLE] = release('6.10.0')
+        with self.assertRaises(ValueError):
+            self.discover()
+
+    def test_verified_stable_replaces_fallback_even_at_lower_version(self):
+        self.pin['minimumSecureVersion'] = '6.10.2'
+        self.pin['channels']['latest'] = {'version': '6.11.0', 'rev': LATEST}
+        self.pin['channels']['stable'] = {
+            'version': '6.11.0', 'rev': LATEST, 'fallbackToLatest': True,
+        }
+        self.assertEqual(self.discover(), [
+            {'version': '6.11.0', 'sha': LATEST},
+            {'version': '6.10.2', 'sha': STABLE},
+        ])
+
+    def test_fallback_tracks_latest_until_a_stable_release_is_verified(self):
+        self.pin['minimumSecureVersion'] = '6.10.2'
+        self.pin['channels']['latest'] = {'version': '6.11.0', 'rev': OLD_LATEST}
+        self.pin['channels']['stable'] = {
+            'version': '6.11.0', 'rev': OLD_LATEST, 'fallbackToLatest': True,
+        }
+        self.context[MASTER] = announcement(latest='6.11.1')
+        self.context[LATEST] = release('6.11.1')
+        self.context[STABLE] = release('6.10.0')
+        self.assertEqual(self.discover(), [
+            {'version': '6.11.1', 'sha': LATEST},
+            {'version': '6.11.1', 'sha': LATEST, 'fallbackToLatest': True},
+        ])
+
+    def test_keeps_secure_stable_while_a_newer_stable_release_is_unavailable(self):
+        self.pin['minimumSecureVersion'] = '6.10.1'
+        self.pin['channels']['stable']['version'] = '6.10.1'
+        self.context[STABLE] = release('6.10.0')
+        self.assertEqual(self.discover()[1], {'version': '6.10.1', 'sha': OLD_STABLE})
+
     def test_same_version_never_repoints_an_existing_pin(self):
         self.pin['channels']['latest']['version'] = '6.11.0'
         self.assertEqual(self.discover()[0], {'version': '6.11.0', 'sha': OLD_LATEST})

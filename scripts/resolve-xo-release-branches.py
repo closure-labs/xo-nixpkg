@@ -138,6 +138,7 @@ def discover(pin):
         announcement = changelog(refs['refs/heads/master'])
     channels = channel_versions(announcement)
     excluded = {version_key(version) for version in pin.get('excludedStableVersions', [])}
+    minimum = version_key(pin.get('minimumSecureVersion', '0.0'))
     if version_key(channels['stable']) in excluded:
         raise ValueError('Upstream stable channel conflicts with excluded stable version policy')
 
@@ -146,12 +147,15 @@ def discover(pin):
         announced = channels[channel]
         current = pin['channels'][channel]
         version, rev = current['version'], current['rev']
-        if version_key(announced) < version_key(version):
+        announced_key = version_key(announced)
+        current_key = version_key(version)
+        using_latest = channel == 'stable' and current.get('fallbackToLatest', False)
+        if announced_key < current_key and not using_latest:
             raise ValueError(f'Refusing to downgrade {channel} XO from {version} to {announced}')
-        if channel == 'stable' and version_key(announced) >= version_key(releases[0]['version']):
-            print(f'Stable XO {announced} is awaiting the new latest release; retaining {version} at {rev}.',
+        if channel == 'stable' and announced_key >= version_key(releases[0]['version']):
+            print(f'Stable XO {announced} is awaiting the new latest release.',
                   file=sys.stderr)
-        elif version_key(announced) > version_key(version):
+        elif announced_key >= minimum and (announced_key > current_key or using_latest):
             branch = 'release-' + '.'.join(announced.split('.')[:2])
             if refs is None:
                 refs = public_refs()
@@ -166,14 +170,23 @@ def discover(pin):
                                       if line.startswith('## ')), '')
                 heading = HEADING.match(first_section)
                 if heading and version_key(heading[1]) == version_key(announced):
-                    if candidate == rev:
+                    if candidate == rev and not using_latest:
                         raise ValueError(f'New {channel} XO {announced} reuses the existing pinned revision')
                     releases.append({'version': announced, 'sha': candidate})
                     continue
-            print(f'{channel.capitalize()} XO {announced} is awaiting publication on {branch}; '
-                  f'retaining {version} at {rev}.', file=sys.stderr)
-        releases.append({'version': version, 'sha': rev})
-    if version_key(releases[0]['version']) <= version_key(releases[1]['version']):
+            print(f'{channel.capitalize()} XO {announced} is awaiting publication on {branch}.', file=sys.stderr)
+        if channel == 'stable' and (using_latest or current_key < minimum or current_key in excluded):
+            latest = releases[0]
+            if version_key(latest['version']) in excluded:
+                raise ValueError(f"Latest XO {latest['version']} is excluded from use as stable")
+            print(f"Stable XO is unavailable at a supported version; using latest {latest['version']}.", file=sys.stderr)
+            releases.append({**latest, 'fallbackToLatest': True})
+        elif current_key < minimum:
+            raise ValueError(f'Latest XO {version} is below the security minimum {pin["minimumSecureVersion"]}')
+        else:
+            releases.append({'version': version, 'sha': rev})
+    latest, stable = releases
+    if not stable.get('fallbackToLatest') and version_key(latest['version']) <= version_key(stable['version']):
         raise ValueError('Resolved XO latest/stable ordering is invalid')
     return releases
 
