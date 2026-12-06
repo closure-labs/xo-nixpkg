@@ -1,28 +1,39 @@
 # Rolling delivery and versioned releases
 
-Automatic reconciliation dispatches `publish.yml` with `purpose=rolling`. This
-publishes the complete approved product: latest, stable, rolling and libvhdi,
-plus the approved supply-protector and automation-runtime roots. Only missing
-cache objects are uploaded; exact NAR identity conflicts remain blocking. The
-authenticated product packet is handed off to the public products registry.
-“Rolling” is the delivery mode, not a filter selecting only `xo-rolling`.
+Successful protected-main qualification can propose `purpose=rolling` for native
+review. Merging the approved release request starts `publish.yml` on protected
+main. Rolling delivery publishes the complete approved product, including
+latest, stable, rolling, libvhdi, and the approved supply-protector and
+automation-runtime roots. Only missing cache objects are uploaded. The
+publisher requires exact NAR identity and hands off the authenticated product
+packet to the public products registry.
 
-Rolling delivery does not enter XO-tag, project-tag or GitHub-release stages.
-Versioned publication remains an explicit manual `publish.yml` action with
-`purpose=release`, after the required exact-product human approval and current
-live admission. An approval of a product packet is not an instruction to run
-versioned publication. The product record itself binds all roots and assets;
-it does not encode a rolling/versioned purpose.
+## Versioned publication
 
-Scheduling recognizes an exact-run/attempt active or successful rolling or
-release publication to avoid duplicate cache/handoff work. Fresh observations
-are still required before historical success suppresses bulk work. Unknown
-purposes, foreign workflows, other attempts and failed runs cannot authorize
-publication. A failed release may be followed only by fresh gated rolling
-delivery; no automatic release retry is introduced.
+Dispatch **Propose qualified release** with `purpose=release` and the exact
+qualification run. Provide the attempt to select a specific run attempt. Review
+and merge the resulting request. The publisher rechecks live admission and
+verifies cache and handoff. A new project `VERSION` gets its own immutable tag
+and GitHub Release. A newly qualified XO cut can advance the series and channel
+refs when the current project version already has a release.
 
-The existing manual publisher still offers rolling and release. This change
-does not run either workflow, approve findings/product risk, change GitHub
-settings, select a narrower profile set, alter the product or bypass provenance.
-For tonight, the user requested rolling delivery only; a new versioned release
-requires a separate explicit user request and all normal gates.
+Only this versioned path advances the floating `latest` and `stable` Git tags
+and the `xo-MAJOR.MINOR` branches matching the approved upstream series for
+both channels. The publisher updates the active branches and both tags
+atomically to the exact qualified downstream commit. If the security fallback
+makes `stable` use `latest`, publication advances a single series branch.
+Inactive series branches retain their last published snapshots.
+
+When `latest` tracks 6.12 and `stable` tracks 6.11, use `/xo-6.12#latest` and
+`/xo-6.11#stable`. Both series branches contain the same flake with `latest` as
+its default output. Use `/latest#latest` and `/stable#stable` when following the
+floating Git tags.
+
+Project `v0.*` and XO package `v6.*` tags have independent immutable identities.
+Maestro tracks project release tags and verifies the exact published handoff.
+
+Scheduling recognizes an active or successful rolling or release publication
+for the exact run and attempt to avoid duplicate cache and handoff work. Fresh
+observations are required before historical success suppresses bulk work. Only
+the known workflow, purpose and exact approved attempt can authorize
+publication. Retrying versioned delivery requires current admission.

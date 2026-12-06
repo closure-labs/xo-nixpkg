@@ -212,6 +212,7 @@ let
           bash source/tests/open-update-pr.sh
           bash source/tests/tag-release.sh
           bash source/tests/tag-xo-release.sh
+          PYTHONDONTWRITEBYTECODE=1 python3 source/tests/test_release_refs.py
           bash source/tests/publication-boundary.sh
           bash source/tests/publish-release.sh
         '';

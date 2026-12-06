@@ -218,9 +218,20 @@ pin, flake, and lock change and builds only the changed channels.
 Each newly detected release gets a version-specific pull request with a review
 request. An approval on the current head commit from a maintainer with write,
 maintain, or admin repository permission is required before trusted automation
-enrolls it in the merge queue. Reviewed publication can create an immutable XO
-package tag when the `latest` version changes. Consumers of `stable` select
-that output from an immutable xo-nixpkg project release.
+enrolls it in the merge queue. A native-approved versioned publication advances
+the `latest` and `stable` Git tags and both active `xo-MAJOR.MINOR` branches
+in one operation. These refs point to the exact qualified and published
+xo-nixpkg commit. During a security fallback, both channels share the `latest`
+series and publication advances one series branch. An inactive branch retains
+the series' last published snapshot. With 6.12 on `latest` and 6.11 on `stable`,
+select `/xo-6.12#latest` and `/xo-6.11#stable`. The flake default is `latest`
+on either branch. The floating tag URLs use `/latest#latest` and
+`/stable#stable`.
+
+Project release tags come from `VERSION`. A newly published upstream `latest`
+version can also get its own XO package tag. Both kinds of versioned tag are
+immutable. Maestro selects a project release tag and verifies its exact handoff
+evidence. See [delivery and versioned releases](rolling-publication.md).
 
 To refresh `rolling` to upstream HEAD for troubleshooting, run:
 

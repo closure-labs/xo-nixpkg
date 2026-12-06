@@ -695,7 +695,7 @@
       "publication": []
     },
     {
-      "pattern": "^tests/test_scan_efficiency\\.py$",
+      "pattern": "^tests/(test_scan_efficiency|test_release_refs)\\.py$",
       "validation": [
         "repository-policy",
         "automation-fixtures"
