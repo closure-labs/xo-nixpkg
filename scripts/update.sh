@@ -112,6 +112,15 @@ channel_for_rev() {
   jq -cer --arg rev "$rev" '.channels | to_entries[] | select(.value.rev == $rev) | .value' "$pin_file" | head -n 1
 }
 
+release_baseline() {
+  local channel=$1 baseline=$2
+  if [[ -z $baseline ]] && ! baseline=$(nix eval --accept-flake-config --raw ".#$channel.src.outPath"); then
+    printf 'Could not read the current %s XO source; recomputing Yarn dependency hashes.\n' "$channel" >&2
+    return 0
+  fi
+  printf '%s\n' "$baseline"
+}
+
 channel_json() {
   local version=$1 rev=$2 source_path=${3:-} baseline=${4:-} baseline_channel=${5:-latest}
   local existing yarn_hash docs_yarn_hash
@@ -180,9 +189,12 @@ done
 cd "$repo_root"
 jq -e '
   .schemaVersion == 2 and
+  ((if has("minimumSecureVersion") then .minimumSecureVersion else "0.0" end) |
+    type == "string" and test("^[0-9]+(\\.[0-9]+)+$")) and
   (.excludedStableVersions | type == "array") and
   all(.excludedStableVersions[]; type == "string" and test("^[0-9]+(\\.[0-9]+)+$")) and
   (.channels | keys == ["latest", "rolling", "stable"]) and
+  (.channels.stable | (has("fallbackToLatest") | not) or (.fallbackToLatest | type == "boolean")) and
   all(.channels[];
     (.rev | test("^[a-f0-9]{40}$")) and
     (.yarnHash | startswith("sha256-")) and
@@ -198,38 +210,43 @@ if [[ $mode == release ]]; then
   latest_rev=$(jq -er '.[0].sha' <<<"$releases")
   stable_version=$(jq -er '.[1].version' <<<"$releases")
   stable_rev=$(jq -er '.[1].sha' <<<"$releases")
+  stable_fallback=$(jq -r '.[1].fallbackToLatest // false' <<<"$releases")
   current_latest_rev=$(jq -er '.channels.latest.rev' "$pin_file")
   current_stable_rev=$(jq -er '.channels.stable.rev' "$pin_file")
+  current_stable_fallback=$(jq -r '.channels.stable.fallbackToLatest // false' "$pin_file")
   latest_changed=false
   stable_changed=false
   [[ $latest_rev == "$current_latest_rev" ]] || latest_changed=true
-  [[ $stable_rev == "$current_stable_rev" ]] || stable_changed=true
+  [[ $stable_rev == "$current_stable_rev" && $stable_fallback == "$current_stable_fallback" ]] || stable_changed=true
   if [[ $latest_changed == false && $stable_changed == false ]]; then
     printf 'Official XO channels are current: latest %s, stable %s\n' "$latest_version" "$stable_version"
     exit 0
   fi
 
   if [[ $latest_changed == true ]]; then
-    latest_baseline=${XO_NIXPKG_CURRENT_LATEST_SOURCE:-${XO_NIXPKG_CURRENT_SOURCE:-}}
-    if [[ -z $latest_baseline ]]; then
-      latest_baseline=$(nix eval --accept-flake-config --raw '.#latest.src.outPath')
-    fi
     latest_source=
+    latest_baseline=
     if ! channel_for_rev "$latest_rev" >/dev/null; then
+      latest_baseline=$(release_baseline latest "${XO_NIXPKG_CURRENT_LATEST_SOURCE:-${XO_NIXPKG_CURRENT_SOURCE:-}}")
       latest_source=$(release_source "$latest_version" "$latest_rev")
     fi
     latest_json=$(channel_json "$latest_version" "$latest_rev" "$latest_source" "$latest_baseline" latest)
   fi
   if [[ $stable_changed == true ]]; then
-    stable_baseline=${XO_NIXPKG_CURRENT_STABLE_SOURCE:-${XO_NIXPKG_CURRENT_SOURCE:-}}
-    if [[ -z $stable_baseline ]]; then
-      stable_baseline=$(nix eval --accept-flake-config --raw '.#stable.src.outPath')
+    if [[ $stable_fallback == true ]]; then
+      if [[ $latest_changed == false ]]; then
+        latest_json=$(jq -c '.channels.latest' "$pin_file")
+      fi
+      stable_json=$(jq -c '.fallbackToLatest = true' <<<"$latest_json")
+    else
+      stable_source=
+      stable_baseline=
+      if ! channel_for_rev "$stable_rev" >/dev/null; then
+        stable_baseline=$(release_baseline stable "${XO_NIXPKG_CURRENT_STABLE_SOURCE:-${XO_NIXPKG_CURRENT_SOURCE:-}}")
+        stable_source=$(release_source "$stable_version" "$stable_rev")
+      fi
+      stable_json=$(channel_json "$stable_version" "$stable_rev" "$stable_source" "$stable_baseline" stable)
     fi
-    stable_source=
-    if ! channel_for_rev "$stable_rev" >/dev/null; then
-      stable_source=$(release_source "$stable_version" "$stable_rev")
-    fi
-    stable_json=$(channel_json "$stable_version" "$stable_rev" "$stable_source" "$stable_baseline" stable)
   fi
   temporary=$(mktemp "$(dirname "$pin_file")/.xen-orchestra.json.XXXXXX")
   cp "$pin_file" "$temporary"
@@ -249,6 +266,7 @@ if [[ $mode == release ]]; then
   printf 'Updated official XO channels:'
   [[ $latest_changed == false ]] || printf ' latest %s (%s)' "$latest_version" "$latest_rev"
   [[ $stable_changed == false ]] || printf ' stable %s (%s)' "$stable_version" "$stable_rev"
+  [[ $stable_fallback == false ]] || printf ' [stable uses latest temporarily]'
   printf '\n'
 else
   if [[ -z $upstream_rev ]]; then

@@ -14,14 +14,17 @@ if [[ $(jq -er .status "$destination_state") == verified ]]; then
   echo 'Public cache verified; no closure import or upload required.'
   exit 0
 fi
+jq -e '(.products | length) + (.roots | length) == 8' "$XO_NIXPKG_EVIDENCE/product.json" >/dev/null
+# Multiple approved profiles can share one store path. The destination check
+# has already collapsed matching identities and rejected conflicting hashes.
+expected_roots=$(jq -ce '.expected' "$destination_state")
+mapfile -t package_paths < <(jq -r 'keys[]' <<< "$expected_roots")
 xo-nixpkg-restore-products
-mapfile -t package_paths < <(jq -er '.products[].storePath, .roots[].storePath' "$XO_NIXPKG_EVIDENCE/product.json")
-(( ${#package_paths[@]} == 8 ))
 # Re-realize exact approved paths only; this credentialed process never builds
 # candidate source or executes a candidate derivation.
 for package_path in "${package_paths[@]}"; do
   nix-store --realise "$package_path"
-  expected=$(jq -er --arg path "$package_path" '.products[], .roots[] | select(.storePath == $path) | .narHash' "$XO_NIXPKG_EVIDENCE/product.json")
+  expected=$(jq -er --arg path "$package_path" '.[$path]' <<< "$expected_roots")
   actual=$(nix path-info --json "$package_path" | jq -er 'if type == "array" then .[0].narHash else .[].narHash end')
   [[ $actual == "$expected" ]]
 done
@@ -39,14 +42,13 @@ if ! remote_info=$(timeout --signal=TERM --kill-after=10s 120s \
   echo 'Public cache readback failed' >&2
   exit 1
 fi
-if ! jq -se --slurpfile product "$XO_NIXPKG_EVIDENCE/product.json" '
+if ! jq -se --argjson expected "$expected_roots" '
   (if length == 1 then .[0] else error("invalid remote JSON stream") end)
   |
   (if type == "array" then map({storePath: .path, narHash})
    elif type == "object" then to_entries | map({storePath: .key, narHash: .value.narHash})
    else error("invalid remote path metadata") end | sort_by(.storePath))
-  == ([$product[0].products[], $product[0].roots[]]
-      | map({storePath, narHash}) | sort_by(.storePath))
+  == ($expected | to_entries | map({storePath: .key, narHash: .value}) | sort_by(.storePath))
 ' <<< "$remote_info" >/dev/null 2>&1; then
   echo 'Public cache paths or NAR hashes differ from the approved product' >&2
   exit 1

@@ -12,7 +12,8 @@ cp "$root/flake.nix" "$temporary/flake.nix"
 cp "$root/nix/sources/libvhdi.json" "$temporary/libvhdi.json"
 
 xo_version=$(jq -er .channels.latest.version "$temporary/xo.json")
-stable_version=$(jq -er .channels.stable.version "$temporary/xo.json")
+stable_version=$(jq -er 'if .channels.stable.fallbackToLatest then "0.0" else .channels.stable.version end' \
+  "$temporary/xo.json")
 printf '## **%s**\n<img id="latest" />\n## **%s**\n<img id="stable" />\n' \
   "$xo_version" "$stable_version" >"$temporary/channels.md"
 

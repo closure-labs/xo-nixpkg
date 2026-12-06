@@ -89,7 +89,7 @@ printf '#!%s\n' "$BASH" >"$temporary/bin/curl"
 cat >>"$temporary/bin/curl" <<'SH'
 set -euo pipefail
 case ${!#} in
-  */"$FIXTURE_STABLE_REV"/CHANGELOG.md) printf '## **9.1.0**\n' ;;
+  */"$FIXTURE_STABLE_REV"/CHANGELOG.md) printf '## **%s**\n' "${FIXTURE_STABLE_BRANCH_VERSION:-9.1.0}" ;;
   */"$FIXTURE_LATEST_REV"/CHANGELOG.md) printf '## **9.2.1**\n' ;;
   *) exit 2 ;;
 esac
@@ -109,7 +109,7 @@ run_update() {
   XO_NIXPKG_FLAKE_FILE="$temporary/flake.nix" \
   XO_NIXPKG_RELEASE_CHANNELS_FILE="$temporary/channels.md" \
   XO_NIXPKG_PREFETCH_JSON="${XO_NIXPKG_PREFETCH_JSON:-$temporary/prefetch.json}" \
-  XO_NIXPKG_CURRENT_SOURCE="$temporary/current" \
+  XO_NIXPKG_CURRENT_SOURCE="${XO_NIXPKG_CURRENT_SOURCE-$temporary/current}" \
     bash "$root/scripts/update.sh" "$@"
 }
 
@@ -135,6 +135,24 @@ grep -F "github:vatesfr/xen-orchestra/$old_latest_rev" "$temporary/flake.nix" >/
 
 # Exact current channels are no-ops and do not prefetch or build anything.
 XO_NIXPKG_PREFETCH_JSON="$temporary/missing-prefetch.json" run_update --release >/dev/null
+
+# A vulnerable stable pin follows verified latest and recovers only when the stable branch matches.
+write_initial_state
+jq '.minimumSecureVersion = "9.1"' "$temporary/xo.json" >"$temporary/secured.json"
+mv "$temporary/secured.json" "$temporary/xo.json"
+FIXTURE_STABLE_BRANCH_VERSION=9.0.0 run_update --release
+jq -e '.channels.stable.fallbackToLatest and
+  (.channels.stable | del(.fallbackToLatest)) == .channels.latest' "$temporary/xo.json" >/dev/null
+[[ $(grep -Fc "github:vatesfr/xen-orchestra/$latest_rev" "$temporary/flake.nix") == 2 ]]
+before_noop=$(sha256sum "$temporary/xo.json" "$temporary/flake.nix")
+FIXTURE_STABLE_BRANCH_VERSION=9.0.0 \
+  XO_NIXPKG_PREFETCH_JSON="$temporary/missing-prefetch.json" run_update --release
+[[ $(sha256sum "$temporary/xo.json" "$temporary/flake.nix") == "$before_noop" ]]
+printf '## **9.1.0** (2026-08-02)\n' >"$temporary/candidate/CHANGELOG.md"
+run_update --release
+jq -e --arg rev "$old_latest_rev" '.channels.stable.rev == $rev and
+  (.channels.stable | has("fallbackToLatest") | not)' "$temporary/xo.json" >/dev/null
+grep -F "github:vatesfr/xen-orchestra/$old_latest_rev" "$temporary/flake.nix" >/dev/null
 
 # The source archive must corroborate the version at the locked branch head.
 write_initial_state
@@ -182,5 +200,25 @@ jq -e --arg rev "$rolling_rev" '
 grep -F "github:vatesfr/xen-orchestra/$rolling_rev" "$temporary/flake.nix" >/dev/null
 grep -F -- "$root/nix/prefetch-yarn-deps.nix" "$temporary/prefetch-nix.log" >/dev/null
 grep -F -- '--argstr yarnLock' "$temporary/prefetch-nix.log" >/dev/null
+
+# Raising the security floor can block evaluation of the old pin used for hash reuse.
+write_initial_state
+jq '.minimumSecureVersion = "9.2.1"' "$temporary/xo.json" >"$temporary/secured.json"
+mv "$temporary/secured.json" "$temporary/xo.json"
+printf '## **9.2.1** (2026-09-02)\n' >"$temporary/candidate/CHANGELOG.md"
+printf '#!%s\n' "$BASH" >"$temporary/bin/nix"
+cat >>"$temporary/bin/nix" <<'SH'
+[[ "$*" == 'eval --accept-flake-config --raw .#latest.src.outPath' ]] || exit 2
+echo 'XO source pin is below the security minimum' >&2
+exit 1
+SH
+chmod +x "$temporary/bin/nix"
+XO_NIXPKG_CURRENT_SOURCE='' \
+  PREFETCH_NIX_LOG="$temporary/prefetch-nix.log" \
+  XO_NIXPKG_NIXPKGS_PATH=/nix/store/test-nixpkgs run_update --release
+jq -e --arg rev "$latest_rev" '.channels.stable.fallbackToLatest and
+  (.channels.stable | del(.fallbackToLatest)) == .channels.latest and
+  .channels.latest.rev == $rev and
+  .channels.latest.yarnHash == "sha256-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH="' "$temporary/xo.json" >/dev/null
 
 printf 'XO channel update fixtures passed\n'

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Publish admitted immutable products with a compare-and-swap Git ref journal."""
+import base64
 import hashlib
 import json
 import os
@@ -78,7 +79,6 @@ class Journal:
             if len(tree['tree']) != 1 or tree['tree'][0]['path'] != 'journal.json':
                 raise ValueError('unexpected publication journal tree')
             blob = api(repository, 'git/blobs/' + tree['tree'][0]['sha'])
-            import base64
             self.value = json.loads(base64.b64decode(blob['content']))
             receipts = publication_receipts.read(self.value, self.digest)
             complete = {step['name'] for step in self.value.get('steps', []) if step.get('state') == 'complete'}
@@ -269,6 +269,99 @@ def verify_tag(repository, tag, revision):
     raise ValueError('Remote tag has invalid identity')
 
 
+def release_pin(revision):
+    return json.loads(subprocess.check_output(
+        ['git', 'show', revision + ':nix/sources/xen-orchestra.json'], text=True))
+
+
+def release_version(value):
+    if not isinstance(value, str) or not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?', value):
+        raise ValueError('Invalid official XO version for release cutover')
+    parts = tuple(map(int, value.split('.')))
+    return parts + (0,) if len(parts) == 2 else parts
+
+
+def release_git(repository, *args):
+    if repository != 'closure-labs/xo-nixpkg':
+        raise ValueError('Release refs must belong to closure-labs/xo-nixpkg')
+    result = operations.run(
+        ['git', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', *args],
+        env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'}, text=True, capture_output=True, timeout=45)
+    if result.returncode:
+        raise RuntimeError('GitHub release ref operation failed: ' + args[0])
+    return result.stdout
+
+
+def read_release_refs(repository, remote, refs):
+    names = set(refs) | {ref + '^{}' for ref in refs if ref.startswith('refs/tags/')}
+    observed = {}
+    for line in release_git(repository, 'ls-remote', remote, *sorted(names)).splitlines():
+        sha, _, name = line.partition('\t')
+        if name not in names or name in observed:
+            raise ValueError('Unexpected GitHub release ref readback')
+        observed[name] = commit_sha(sha)
+    if any(name.endswith('^{}') and name[:-3] not in observed for name in observed):
+        raise ValueError('Peeled release tag without its Git ref')
+    return observed
+
+
+def promote_release_refs(repository, revision):
+    """Advance the active release branches and both channel tags in one push."""
+    revision = commit_sha(revision)
+    pin = release_pin(revision)
+    upstream = 'vatesfr/xen-orchestra'
+    if pin['schemaVersion'] != 2 or '/'.join((pin['owner'], pin['repo'])) != upstream:
+        raise ValueError('Invalid upstream for XO release cutover')
+    channels = {name: pin['channels'][name] for name in ('latest', 'stable')}
+    versions = {name: release_version(channel['version']) for name, channel in channels.items()}
+    cuts = {
+        ('.'.join(map(str, versions[name][:2])), commit_sha(channel['rev']))
+        for name, channel in channels.items()
+    }
+    branches = sorted({f'refs/heads/xo-{series}' for series, _ in cuts})
+    refs = (*branches, 'refs/tags/latest', 'refs/tags/stable')
+    remote = f'https://github.com/{repository}.git'
+    prior = read_release_refs(repository, remote, refs)
+    expected = dict.fromkeys(refs, revision)
+    if prior == expected:
+        return expected
+
+    for ref in refs:
+        previous = prior.get(ref + '^{}', prior.get(ref))
+        if previous and subprocess.run(['git', 'merge-base', '--is-ancestor', previous, revision],
+                                       capture_output=True).returncode:
+            raise ValueError('Cannot move release ref outside its published history: ' + ref)
+
+    for series, source_revision in sorted(cuts):
+        comparison = api(upstream, f'compare/{source_revision}...release-{series}?per_page=1')
+        if (comparison.get('status') not in ('ahead', 'identical')
+                or comparison.get('base_commit', {}).get('sha') != source_revision
+                or comparison.get('merge_base_commit', {}).get('sha') != source_revision):
+            raise ValueError('Qualified XO revision is outside upstream release-' + series)
+
+    # A rerun can still execute an old workflow commit. Read the current floor
+    # from protected main before advancing public refs.
+    path = 'nix/sources/xen-orchestra.json'
+    live = api(repository, f'contents/{path}?ref=main')
+    if (live.get('type'), live.get('path'), live.get('encoding')) != ('file', path, 'base64'):
+        raise ValueError('Invalid current XO pin policy')
+    live_pin = json.loads(base64.b64decode(live['content']))
+    floor = max(release_version(source['minimumSecureVersion']) for source in (pin, live_pin))
+    if min(versions.values()) < floor:
+        raise ValueError('Cannot promote an XO channel below the protected security floor')
+    if versions['stable'] in {release_version(value) for value in live_pin['excludedStableVersions']}:
+        raise ValueError('Cannot promote an excluded stable XO release')
+
+    # Compare-and-swap each observed ref, including an empty lease for new refs.
+    # A stale release or concurrent promotion cannot partially advance channels.
+    leases = [f'--force-with-lease={ref}:{prior.get(ref, "")}' for ref in refs]
+    run('xo-nixpkg-publication-gate')
+    release_git(repository, 'push', '--atomic', *leases, remote, *(f'{revision}:{ref}' for ref in refs))
+    if read_release_refs(repository, remote, refs) != expected:
+        raise ValueError('Release cutover readback differs from qualified product')
+    return expected
+
+
 def write_result(result_path, result):
     if result_path is not None:
         # Replace the final name atomically; never follow an existing symlink.
@@ -286,7 +379,7 @@ def write_result(result_path, result):
 class PhaseTimings:
     """Disjoint monotonic wall times, never publication or authority evidence."""
     STAGES = {'admission', 'source-validation', 'journal', 'cache', 'handoff',
-              'xo-tag', 'project-tag', 'github-release'}
+              'xo-tag', 'project-tag', 'github-release', 'release-refs'}
 
     def __init__(self):
         self.started = self.phase_started = time.monotonic_ns()
@@ -459,6 +552,10 @@ def publish(result_path, observations, progress):
                 raise ValueError('GitHub release readback differs')
             journal.complete('github-release',identity,destinations.receipt(destinations.result('github-release',identity,identity),product))
             progress['completedStages'].append('github-release')
+        stage(progress, 'release-refs')
+        refs=promote_release_refs(repository,revision)
+        journal.complete('release-refs',refs,destinations.receipt(destinations.result('release-refs',refs,refs),product))
+        progress['completedStages'].append('release-refs')
     observations['journalSaveAttempts'] = journal.save_attempts
     result = {'schema':1, 'status':'verified', 'productHash':journal.digest,
               'journalRef':journal.branch, 'sourceRevision':revision,

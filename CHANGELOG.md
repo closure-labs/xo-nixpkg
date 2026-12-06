@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.10.5] - 2026-12-05
+
+### Added
+
+- Publish an `xo-MAJOR.MINOR` branch for each qualified Xen Orchestra release
+  series. Advance the active branches and `latest` and `stable` Git tags together
+  after native release review and destination verification.
+
+## [0.10.4] - 2026-12-05
+
+### Security
+
+- Replace affected XO 6.9.1 on `stable` with the verified 6.11.0 `latest`
+  build while waiting for a patched Vates stable source. Require official
+  channel pins to meet the security minimum during evaluation and discovery.
+
 ### Fixed
 
 - Prevent rolling and tagged release proposals from competing over the same

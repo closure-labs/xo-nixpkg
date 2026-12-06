@@ -87,11 +87,13 @@ def main():
             'productProducer': previous_scan.get('productProducer', dict(previous_scan['producer'],
                 revision=previous_scan['producer'].get('revision', product['revision'])))}
     scan['repositorySecretPolicy'] = native_binding()
-    (output / 'scans.json').write_text(json.dumps(scan, sort_keys=True, indent=2) + '\n')
+    (output / 'scans.json').write_text(
+        json.dumps(scan, sort_keys=True, separators=(',', ':'), allow_nan=False) + '\n')
     for profile in product['products']:
         handoff = {'schema': 1, 'repository': product['repository'], 'revision': product['revision'],
                    'channel': profile, 'product': product, 'scans': scan}
-        (output / f'handoff-{profile}.json').write_text(json.dumps(handoff, sort_keys=True, indent=2) + '\n')
+        (output / f'handoff-{profile}.json').write_text(
+            json.dumps(handoff, sort_keys=True, separators=(',', ':'), allow_nan=False) + '\n')
     if (output / 'product.json').read_bytes() != (source / 'product.json').read_bytes():
         raise ValueError('immutable release product changed during refresh')
 
