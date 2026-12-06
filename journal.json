@@ -58,6 +58,22 @@
       "status": "verified",
       "verifiedAt": "2026-12-06T01:11:40.290433+00:00",
       "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
+    },
+    "xo-tag": {
+      "destination": "xo-tag",
+      "expected": {
+        "required": false,
+        "revision": "15239f19b6bd9540a6ac230df0fc5d3a8b8eec19"
+      },
+      "observed": {
+        "required": false,
+        "revision": "15239f19b6bd9540a6ac230df0fc5d3a8b8eec19"
+      },
+      "productHash": "5d903967295ee44aa811d9b4e65cf1d5d8f230fad29678bdfac67208c9cd93a1",
+      "schema": 1,
+      "status": "verified",
+      "verifiedAt": "2026-12-06T01:12:27.872020+00:00",
+      "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
     }
   },
   "schema": 2,
@@ -122,6 +138,13 @@
         "sha256": "2b57d83483257621533e8fa73a798df5e41044d180af5103ee08e4765dd3b351"
       },
       "name": "handoff",
+      "state": "complete"
+    },
+    {
+      "identity": {
+        "revision": "15239f19b6bd9540a6ac230df0fc5d3a8b8eec19"
+      },
+      "name": "xo-tag",
       "state": "complete"
     }
   ]
