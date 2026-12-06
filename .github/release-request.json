@@ -93,7 +93,7 @@
     "schema": 1
   },
   "productHash": "dca79c29cb6bbf6fa95adca4ef3c0b3518f686b3f707bad1d6fb8e5515b8c1f5",
-  "purpose": "rolling",
+  "purpose": "release",
   "qualificationAttempt": 1,
   "qualificationRun": 47661055438,
   "repository": "closure-labs/xo-nixpkg",
