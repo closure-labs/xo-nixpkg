@@ -97,12 +97,15 @@ def main():
     spec.loader.exec_module(transport)
     all_roots = [*products.values(), *({'storePath': r['storePath'], 'narHash': r['narHash']} for r in roots.values())]
     scans['transport'] = transport.export(output, all_roots)
-    (output / 'scans.json').write_text(json.dumps(scans, sort_keys=True, indent=2) + '\n')
+    # Keep the complete observations within the publication and handoff size limits.
+    (output / 'scans.json').write_text(
+        json.dumps(scans, sort_keys=True, separators=(',', ':'), allow_nan=False) + '\n')
     (output / 'product.json').write_text(json.dumps(product, sort_keys=True, indent=2) + '\n')
     for profile in products:
         handoff = {'schema': 1, 'repository': 'closure-labs/xo-nixpkg', 'revision': revision,
                    'channel': profile, 'product': product, 'scans': scans}
-        (output / f'handoff-{profile}.json').write_text(json.dumps(handoff, sort_keys=True, indent=2) + '\n')
+        (output / f'handoff-{profile}.json').write_text(
+            json.dumps(handoff, sort_keys=True, separators=(',', ':'), allow_nan=False) + '\n')
 
 
 if __name__ == '__main__':
