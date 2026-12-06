@@ -154,6 +154,7 @@ stdenv.mkDerivation (
     patches = [
       ./nix/patches/xo-server-immutable-source.patch
       ./nix/patches/xo-isolated-file-restore.patch
+      ./nix/patches/xo-server-generation-config.patch
     ];
 
     nativeBuildInputs = [
@@ -210,6 +211,7 @@ stdenv.mkDerivation (
 
     postPatch = ''
       cp ${./nix/isolated-file-restore.mjs} @xen-orchestra/backups/_isolatedFileRestore.mjs
+      cp ${./nix/xo-generation-config.mjs} packages/xo-server/src/_nixGenerationConfig.mjs
       # Keep yarnConfigHook's source/cache lockfile validation aligned with the
       # normalized tarball checksums above.
       cp ${finalAttrs.yarnOfflineCache}/yarn.lock yarn.lock
@@ -438,6 +440,11 @@ stdenv.mkDerivation (
       '
 
       xo_root="$out/libexec/xen-orchestra"
+      XO_GENERATION_CONFIG_MODULE="$xo_root/packages/xo-server/dist/_nixGenerationConfig.mjs" \
+      XO_GENERATION_MIXIN_MODULE="$xo_root/@xen-orchestra/mixins/Config.mjs" \
+      XO_GENERATION_APP_DIR="$xo_root/packages/xo-server" \
+        ${runtimeNode.nodejs}/bin/node --test ${./tests/test-xo-generation-config.mjs}
+
       XO_INSTALL_ROOT="$xo_root" ${runtimeNode.nodejs}/bin/node <<'JS'
       const assert = require("node:assert/strict");
       const fs = require("node:fs");
@@ -518,6 +525,7 @@ stdenv.mkDerivation (
     passthru = {
       inherit channel sourceRev;
       inherit (runtimeNode) nodejs openssl;
+      nixGenerationConfigVersion = 1;
       updateScript = ./scripts/update.sh;
     };
 

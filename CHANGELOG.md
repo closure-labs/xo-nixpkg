@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Allow XO appliance builders to select generation-owned configuration and
+  packaged plugins through `xo-server --nix-generation-config=ABSOLUTE_FILE`.
+
 ## [0.10.5] - 2026-12-05
 
 ### Added
