@@ -66,14 +66,13 @@ nix eval --raw .#xen-orchestra-ce.version
 
 ## Xen Orchestra channels
 
-Channels are package outputs of one locked repository revision, not moving Git
-tags:
+Each xo-nixpkg revision provides three channel outputs:
 
-- `latest` is the newest official Xen Orchestra release.
-- `stable` is the newest preceding official Xen Orchestra release that has not
-  been excluded for a known release-blocking defect and meets the minimum secure
-  version. If the existing stable pin becomes ineligible before a verified
-  stable replacement is available, `stable` temporarily uses `latest`.
+- `latest` is the newest verified official Xen Orchestra release.
+- `stable` is the newest eligible preceding official Xen Orchestra release
+  that meets the minimum secure version. If the existing stable pin becomes
+  ineligible before a verified stable replacement is available, `stable`
+  temporarily uses `latest`.
 - `rolling` follows the newest upstream `master` commit that has passed this
   repository's pull-request CI. It is intended for troubleshooting and
   development.
@@ -91,16 +90,25 @@ Automation also exposes `rolling-candidate` as an exact alias used to prewarm
 the rolling closure in the existing `xen-orchestra-ce` Cachix.
 `automation-runtime` contains the packaged CI, publication, trusted-queue, and
 updater commands and is published to the same cache when its composition
-changes.
-Select a channel by package attribute:
+changes. After versioned publication advances the channel refs, select the
+package output explicitly:
 
 ```bash
-nix build --accept-flake-config github:closure-labs/xo-nixpkg#latest
-nix build --accept-flake-config github:closure-labs/xo-nixpkg#stable
+nix build --accept-flake-config github:closure-labs/xo-nixpkg/latest#latest
+nix build --accept-flake-config github:closure-labs/xo-nixpkg/stable#stable
 nix build --accept-flake-config github:closure-labs/xo-nixpkg#rolling
 nix build --accept-flake-config \
-  github:closure-labs/xo-nixpkg#supply-protector-latest
+  github:closure-labs/xo-nixpkg/latest#supply-protector-latest
 ```
+
+Native-approved versioned publication advances the floating Git tags `latest`
+and `stable` and both active `xo-MAJOR.MINOR` branches atomically to the exact
+qualified xo-nixpkg commit. If `latest` is on 6.12 and `stable` is on 6.11,
+select `xo-6.12#latest` and `xo-6.11#stable` respectively. The flake defaults to
+`latest` on either branch, so use `#stable` for the stable series. When the
+security fallback makes both channels use the latest series, publication
+advances one series branch. Inactive series branches retain their last
+published snapshots.
 
 As a flake input, keep one locked input and select its output:
 
@@ -112,14 +120,11 @@ environment.systemPackages = [
 ];
 ```
 
-Two independent kinds of immutable `v*` tag remain available: project release
-tags come from `VERSION`, while XO package tags come
-from the gated `latest` upstream pin (for example, upstream `6.8` becomes
-`v6.8.0`). Both point to downstream commits in this repository, and XO package
-tags are additive rather than replacements for project releases. The `latest`,
-`stable`, `rolling`, and compatibility `latest-upstream` names are flake output
-aliases, not Git tags, and automation never moves similarly named legacy tags.
-Commit the resolved `flake.lock` when reproducing a rolling-channel investigation.
+Project release tags such as `v0.10.4` come from `VERSION`. XO package tags
+such as `v6.11.0` identify the published `latest` upstream version. Both types
+are immutable and point to downstream commits in this repository. Maestro
+tracks the immutable project release tags. Commit the resolved `flake.lock`
+to reproduce a build from a floating ref or the rolling channel.
 
 Each channel has a matching `supply-protector-<channel>` output containing a
 reproducible closure assertion, the exported Nix reference graph, and SPDX 2.3

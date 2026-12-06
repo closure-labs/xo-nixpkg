@@ -4,7 +4,7 @@ import datetime as dt
 import json
 import re
 
-DESTINATIONS = {'cache', 'handoff', 'github', 'github-release', 'xo-tag', 'project-tag', 'flakehub'}
+DESTINATIONS = {'cache', 'handoff', 'github', 'github-release', 'xo-tag', 'project-tag', 'flakehub', 'release-refs'}
 
 
 def validate(receipt, product_hash, destination):

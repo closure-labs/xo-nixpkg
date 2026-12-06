@@ -73,6 +73,7 @@ class PublicationResult(unittest.TestCase):
                 (self.directory/'distribution-cache.tar.part-000').write_bytes(b'fixture')
         cache = {'status':'verified','expected':{'root':'hash'},'observed':{'root':'hash'}}
         states = [dict(cache,status='partial'),cache] if args else [cache]
+        refs = dict.fromkeys(('refs/heads/xo-6.9', 'refs/tags/latest', 'refs/tags/stable'), self.product['revision'])
         with patch.object(m,'Journal',self.journal), patch.object(m,'run',side_effect=run), \
                 patch.object(m,'source_descriptor',return_value=self.descriptor), \
                 patch.object(m.destinations,'cache',side_effect=states), \
@@ -80,12 +81,17 @@ class PublicationResult(unittest.TestCase):
                 patch.object(m,'remote_handoff',return_value=self.source, side_effect=RuntimeError('PRIVATE_TOKEN /private/path') if fail_handoff else None), \
                 patch.object(m,'registry',contextlib.nullcontext), \
                 patch.object(m,'publish_handoff',return_value=self.source), \
+                patch.object(m,'promote_release_refs',return_value=refs) as promote, \
                 patch.object(packets,'metadata',return_value={}), \
                 patch.object(packets,'fetch',side_effect=lambda ref,target,digest:(target.mkdir(),(target/'decision-packet.json').write_text('{}'))), \
                 patch.object(m.subprocess,'check_output',side_effect=self.output), \
                 patch.object(m.subprocess,'run',return_value=subprocess.CompletedProcess([],0,(existing_tag_commit or 'f'*40)+'\n','')), \
                 contextlib.redirect_stdout(io.StringIO()):
             m.main()
+        if os.environ['XO_NIXPKG_PUBLICATION_PURPOSE'] == 'release':
+            promote.assert_called_once_with(self.product['repository'], self.product['revision'])
+        else:
+            promote.assert_not_called()
         return json.loads(self.artifact.read_text())
 
     def test_public_retry_source_uses_only_the_exact_product_registry(self):
@@ -126,8 +132,9 @@ class PublicationResult(unittest.TestCase):
         self.assertIn(('xo-nixpkg-tag-release',), self.calls)
         self.assertIn(('xo-nixpkg-publish-release',), self.calls)
         self.assertIn(('xo-nixpkg-publication-gate',), self.calls)
+        self.assertEqual(self.completed, ['cache', 'handoff', 'xo-tag', 'project-tag', 'github-release', 'release-refs'])
 
-    def test_noop_retains_exact_product_and_zero_transfer_branches(self):
+    def test_existing_project_tag_still_promotes_reviewed_xo_refs_without_transfer(self):
         result = self.execute()
         self.assertEqual(result['productHash'],hashlib.sha256(m.canonical(self.product)).hexdigest())
         self.assertEqual(result['sourceRevision'],self.product['revision'])
@@ -139,6 +146,7 @@ class PublicationResult(unittest.TestCase):
             releasePublishInvocations=0,xoTagRequired=False,journalSaveAttempts=0))
         self.assertNotIn(('xo-nixpkg-publish',),self.calls)
         self.assertEqual(self.calls.count(('xo-nixpkg-publication-gate',)),1)
+        self.assertEqual(self.completed, ['cache', 'handoff', 'xo-tag', 'release-refs'])
 
     def test_cache_repair_records_fetch_and_publication_instead_of_noop(self):
         result = self.execute(args=('repair',))
