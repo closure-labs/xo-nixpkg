@@ -16,9 +16,9 @@
       "libvhdi--derivations.json": "6ce37037622e127e4687b1737580be8e152b1ef62ffe4df1aafa6a153e2ca4a1",
       "libvhdi--inventory.json": "7c31895363571f148374aee0124a33cc60145f954938167034c2321884fcd36b",
       "libvhdi--runtime.cdx.json": "73640df4b64bf959c083a5dff45d8a786801fe02f4f14e7cb56a47bbed5d2682",
-      "xo-latest--closure.json": "d4a2dc2b1c6928a5266a5b78e83636051ba52577b175f81df1ce4ad5002b94d5",
-      "xo-latest--derivations.json": "de30aca78934c1562dd39107920e65b9d1c817624f25795643ff0fdcea65bd09",
-      "xo-latest--inventory.json": "86abdf799efde00664bbf719f8660909d50249bddd12a3cd1fc1ad4fe516400a",
+      "xo-latest--closure.json": "af600915471f7ff32e853e7a8e167809beea050a140bca98a7eb763b90a50341",
+      "xo-latest--derivations.json": "f76d16beb35e6819ca70f8541fc3307b95e06a22b470ead6556768ecd837d730",
+      "xo-latest--inventory.json": "2574e78a715fcb28d9ff59e9ed96989b294a221d51d5baa07682229f9c167762",
       "xo-latest--runtime.cdx.json": "95e432718ae4378654d55c8a7ca7ed686e1714610040763191cfc05e3d86bb18",
       "xo-latest--supply-protector--SHA256SUMS": "cedc709f9408d6922f746305746d85902e2f95e0e2229905cf043d779a742778",
       "xo-latest--supply-protector--assertion.json": "2d99d5395ba117e4318cceacc029b00c8061d135902d3ca916f73fdc4fa903d9",
@@ -67,12 +67,12 @@
       "policyId": "gitleaks-incoming-native-publication-v2",
       "policySha256": "6dc96d52c1c07569136546f4a61173ee0b378593dfe837a976228c2b9c8fbef6"
     },
-    "revision": "15239f19b6bd9540a6ac230df0fc5d3a8b8eec19",
+    "revision": "bbc8fd3685abe72d67185f00ca443abe66b3c12a",
     "roots": {
       "automation-runtime": {
-        "narHash": "sha256-kJbkSaGN+Xb272OA9XN9LN3G7rUb/mMYb8I8U2CSmiY=",
+        "narHash": "sha256-deiUYRiPqXln6abESRcRNavZ4f0lxE0Cq6UgzcNRYgs=",
         "profile": "xo-latest",
-        "storePath": "/nix/store/1ha175i7vv80imd60c7r4f4mv6wgcv9d-xo-nixpkg-automation-runtime-0.10.4"
+        "storePath": "/nix/store/g9c94ja9lb48kmjmb6pfmawddy7r9xyp-xo-nixpkg-automation-runtime-0.10.5"
       },
       "supply-protector-latest": {
         "narHash": "sha256-n5Ba5JXUw8cDeBUxWzGdeuUg6OGtcxuWC0RCV+vm2JI=",
@@ -92,12 +92,12 @@
     },
     "schema": 1
   },
-  "productHash": "5d903967295ee44aa811d9b4e65cf1d5d8f230fad29678bdfac67208c9cd93a1",
-  "purpose": "release",
+  "productHash": "dca79c29cb6bbf6fa95adca4ef3c0b3518f686b3f707bad1d6fb8e5515b8c1f5",
+  "purpose": "rolling",
   "qualificationAttempt": 1,
-  "qualificationRun": 47586267802,
+  "qualificationRun": 47592871377,
   "repository": "closure-labs/xo-nixpkg",
-  "scansHash": "933bc40b2569d40b3c8ee8a060261ca57731243392445638be7f0470e53559b9",
+  "scansHash": "d30a24c422aee754551018a8d9bdad7a6906510af6de604378b3de432e1afe46",
   "schema": 1,
-  "sourceRevision": "15239f19b6bd9540a6ac230df0fc5d3a8b8eec19"
+  "sourceRevision": "bbc8fd3685abe72d67185f00ca443abe66b3c12a"
 }
