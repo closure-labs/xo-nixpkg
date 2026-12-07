@@ -12,8 +12,11 @@ import sys
 from security_decisions import canonical_hash, load_json
 
 import decision_authority as authority
-from common import config, parser, emit, run, reviewer_policy
+import native_approvals
+from common import config, emit, run, reviewer_policy
 CHECK_NAME = 'Maintainer decision authority'
+DECIDER_LOGIN = 'cl-decider[bot]'
+DECIDER_USER_ID = 344936881
 COLLECTOR = '.github/workflows/decision-events.yml'
 QUEUE = re.compile(r'gh-readonly-queue/main/pr-([1-9][0-9]*)-[0-9a-f]{7,40}')
 PROPOSAL = re.compile(r'automation/decisions/(security|releases)/([0-9a-f]{64})\.json')
@@ -70,7 +73,8 @@ def validate_queue_security_graph(entries, repository, api):
     return validate(entries, repository, api)
 
 
-def check_pr(repository, number, expected_bot, target_sha=None, github=None, *, reviewer_policy=None):
+def check_pr(repository, number, expected_bot, target_sha=None, github=None, *, reviewer_policy=None,
+             protected_code_review=False):
     api = github or authority.github_api
     endpoint = f'repos/{repository}/pulls/{number}'
     pull = api(endpoint)
@@ -93,6 +97,36 @@ def check_pr(repository, number, expected_bot, target_sha=None, github=None, *, 
             paths.add(item['previous_filename'])
     sensitive = sorted(path for path in paths if governed(path))
     proposals = sorted(path for path in paths if PROPOSAL.fullmatch(path))
+    if protected_code_review:
+        from code_review import approval as approve_code
+
+        release_path = '.github/release-request.json'
+        release_request = release_path in paths
+        if release_request:
+            if paths != {release_path} or len(files) != 1 or files[0]['filename'] != release_path:
+                raise authority.AuthorityError('Release request changes require a single-file pull request')
+            if files[0].get('status') != 'removed':
+                author = pull.get('user')
+                source = pull['head']
+                source_repo = source.get('repo')
+                if (files[0].get('status') not in ('added', 'modified') or not isinstance(author, dict)
+                        or author.get('type') != 'Bot' or author.get('login') != DECIDER_LOGIN
+                        or author.get('id') != DECIDER_USER_ID or not isinstance(source_repo, dict)
+                        or source_repo.get('full_name') != repository
+                        or source.get('ref') not in native_approvals.RELEASE_WRITER_BRANCHES):
+                    raise authority.AuthorityError('Release requests require the single-file Decider proposal branch')
+        allow_self_review = not release_request and not any(path.startswith('automation/decisions/') for path in paths)
+        approve_code(api, repository, pull, head, allow_self_review=allow_self_review)
+        if target_sha != head:
+            queued, reviewed = tree(api, repository, target_sha), tree(api, repository, head)
+            if any(queued.get(path) != reviewed.get(path) for path in paths):
+                raise authority.AuthorityError('Merge-group changes differ from the reviewed pull request')
+            approve_code(api, repository, pull, head, allow_self_review=allow_self_review)
+        latest = api(endpoint)
+        if latest.get('head', {}).get('sha') != head or latest.get('state') != 'open':
+            raise authority.AuthorityError('PR changed while authority was being evaluated')
+        return {'pullRequest': number, 'head': head, 'target': target_sha,
+                'governedPaths': sorted(paths), 'status': 'authorized'}
     if sensitive:
         # Governance changes can be authored by humans. Their review is still
         # exact-head/current-maintainer; bot authorship applies only to proposals.
@@ -225,7 +259,8 @@ def review_fingerprint(api, repository, number, head):
     return canonical_hash({'head': head, 'reviews': sorted(rows, key=lambda row: row['id'])})
 
 
-def run_checks(repository, run_id, expected_bot, app_id, github=None, api_post=None, *, expected=None, reviewer_policy=None):
+def run_checks(repository, run_id, expected_bot, app_id, github=None, api_post=None, *, expected=None,
+               reviewer_policy=None, protected_code_review=False):
     authority.validate_context(repository, expected_bot)
     if type(run_id) is not int or run_id < 1 or type(app_id) is not int or app_id < 1:
         raise authority.AuthorityError('Invalid collector run or review App ID')
@@ -251,9 +286,10 @@ def run_checks(repository, run_id, expected_bot, app_id, github=None, api_post=N
         fingerprint = None
         try:
             fingerprint = review_fingerprint(api, repository, number, head)
-            options = {'reviewer_policy': reviewer_policy} if reviewer_policy is not None else {}
+            options = ({'protected_code_review': True} if protected_code_review else
+                       {'reviewer_policy': reviewer_policy} if reviewer_policy is not None else {})
             result = check_pr(repository, number, expected_bot, target, api, **options)
-            summary = ('Eligible human approval verified for governed changes.' if result['status'] == 'authorized'
+            summary = ('Eligible exact-head human approval verified.' if result['status'] == 'authorized'
                        else 'This PR does not change governed security or delivery controls.')
             conclusion = 'success'
         except (authority.AuthorityError, ValueError, KeyError, TypeError) as error:
@@ -292,18 +328,32 @@ def run_checks(repository, run_id, expected_bot, app_id, github=None, api_post=N
 
 
 def main():
-    cli = parser(__doc__)
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--config', type=Path)
+    cli.add_argument('--output', type=Path)
     cli.add_argument('--collector-run', type=int, required=True)
     cli.add_argument('--resolve-targets', action='store_true')
     cli.add_argument('--pull-request', type=int)
     cli.add_argument('--expected-head')
     cli.add_argument('--target-sha')
+    cli.add_argument('--protected-code-review', action='store_true')
     args = cli.parse_args()
     worker = (args.pull_request, args.expected_head, args.target_sha)
     if any(value is not None for value in worker) and not all(value is not None for value in worker):
         cli.error('Worker requires PR, expected head and target SHA together')
     if args.resolve_targets and any(value is not None for value in worker):
         cli.error('Target discovery cannot publish worker checks')
+    if args.protected_code_review:
+        if args.resolve_targets:
+            emit(resolve_targets(native_approvals.REPOSITORY, args.collector_run), args.output)
+        elif args.pull_request is None:
+            cli.error('Protected code review requires an authenticated worker target')
+        else:
+            emit(run_checks(native_approvals.REPOSITORY, args.collector_run, DECIDER_LOGIN, native_approvals.DECIDER_APP_ID,
+                            expected=worker, protected_code_review=True), args.output)
+        return
+    if args.config is None:
+        cli.error('Legacy decision authority requires a config')
     # Discovery has no App credentials and cannot publish authority. Its policy
     # and code come only from the explicitly checked-out protected main branch.
     cfg = config(args.config, live=not args.resolve_targets)
