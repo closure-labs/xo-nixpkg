@@ -22,10 +22,16 @@ def ruleset_body(value):
     return {key: value[key] for key in ('name', 'target', 'enforcement', 'conditions', 'rules', 'bypass_actors')}
 
 
+def has_file_review(rules):
+    return any(rule['type'] == 'pull_request' and rule.get('parameters', {}).get('required_reviewers')
+               for rule in rules)
+
+
 def prepare_rules(value):
     result = ruleset_body(deepcopy(value))
     pulls = [r for r in result['rules'] if r['type'] == 'pull_request']
     common.require(len(pulls) == 1 and result['bypass_actors'] == [], 'Expected one main PR rule without bypasses')
+    common.require(not has_file_review(result['rules']), 'File-scoped review rules need separate configuration')
     pulls[0]['parameters'].update(required_approving_review_count=1, dismiss_stale_reviews_on_push=True,
                                  require_code_owner_review=True, require_last_push_approval=True,
                                  require_extra_approval_for_unattributed_changes=True,
@@ -68,6 +74,15 @@ def ruleset_graphql():
     return api('graphql', {'query': native.RULESET_BYPASS_QUERY}, method='POST')
 
 
+def writer_ruleset_graphql(ruleset_id):
+    return api('graphql', {'query': native.RELEASE_WRITER_BYPASS_QUERY,
+                           'variables': {'rulesetId': ruleset_id}}, method='POST')
+
+
+def verify_protections(cfg):
+    return native.protections(cfg, api, graphql=ruleset_graphql, writer_graphql=writer_ruleset_graphql)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('phase', choices=('prepare', 'activate', 'check'))
@@ -79,7 +94,7 @@ def main():
     environment_path = prefix + '/environments/' + cfg['environment']
     ruleset, environment = api(rules_path), api(environment_path)
     if args.phase == 'check':
-        native.protections(cfg, api, graphql=ruleset_graphql)
+        verify_protections(cfg)
         print('Native PR and publication protections verified.')
         return
     args.backup_dir.mkdir(parents=True, exist_ok=True)
@@ -103,10 +118,13 @@ def main():
             document = api(prefix + '/contents/' + path + '?ref=' + revision)
             common.require(native.github.decode_blob(document, document.get('sha'), document.get('size'))
                            == Path(path).read_bytes(), 'Reviewed native workflow differs from local migration source')
-        native.protections(cfg, api, graphql=ruleset_graphql)
-        api(rules_path, activate_rules(ruleset), method='PUT')
+        verify_protections(cfg)
+        effective_rules = api(prefix + '/rules/branches/main')
+        if not native.validate_rules(cfg, effective_rules) and not has_file_review(ruleset['rules']):
+            common.require(api(rules_path) == ruleset, 'Main ruleset changed since the migration backup')
+            api(rules_path, activate_rules(ruleset), method='PUT')
         enabled_variable(prefix, True)
-    native.protections(cfg, api, graphql=ruleset_graphql)
+    verify_protections(cfg)
     print('Native approval migration ' + args.phase + ' completed; no review or deployment was approved.')
 
 

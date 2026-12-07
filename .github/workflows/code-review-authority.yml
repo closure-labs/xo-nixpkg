@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Verify code review authority
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] Metadata signal only; the protected workflow revision supplies all code.
+    workflows: [Collect PR and queue events]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  discover:
+    if: >-
+      github.repository == 'closure-labs/xo-nixpkg' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+      has-targets: ${{ steps.targets.outputs.has-targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Resolve immutable PR and queue targets
+        id: targets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COLLECTOR_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          matrix=$(python3 ci/decisions/check.py --protected-code-review --resolve-targets --collector-run "$COLLECTOR_RUN")
+          printf 'matrix=%s\n' "$(jq -c . <<< "$matrix")" >> "$GITHUB_OUTPUT"
+          printf 'has-targets=%s\n' "$(jq -c '.include | length > 0' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+  authority:
+    needs: discover
+    if: needs.discover.outputs.has-targets == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    concurrency:
+      group: code-review-authority-${{ github.repository_id }}-${{ matrix.number }}-${{ matrix.target }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Mint the repository authority-check credential
+        id: authority
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DECIDER_CLIENT }}
+          private-key: ${{ secrets.DECIDER_KEY }}
+          owner: closure-labs
+          repositories: xo-nixpkg
+          permission-actions: read
+          permission-administration: read
+          permission-checks: write
+          permission-contents: read
+          permission-members: read
+          permission-pull-requests: read
+      - name: Publish the App-bound result
+        env:
+          GH_TOKEN: ${{ steps.authority.outputs.token }}
+          COLLECTOR_RUN: ${{ github.event.workflow_run.id }}
+          PULL_REQUEST: ${{ matrix.number }}
+          EXPECTED_HEAD: ${{ matrix.head }}
+          TARGET_SHA: ${{ matrix.target }}
+        run: |
+          python3 ci/decisions/check.py --protected-code-review --collector-run "$COLLECTOR_RUN" \
+            --pull-request "$PULL_REQUEST" --expected-head "$EXPECTED_HEAD" --target-sha "$TARGET_SHA"

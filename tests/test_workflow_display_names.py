@@ -34,3 +34,13 @@ class WorkflowDisplayNames(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'ci/decisions'))
         import signal_relay
         signal_relay.validate((W / 'decision-events.yml').read_text())
+
+    def test_code_authority_uses_trusted_revision_and_only_the_app_check_writer(self):
+        workflow = (W / 'code-review-authority.yml').read_text()
+        self.assertIn('workflows: [Collect PR and queue events]', workflow)
+        self.assertEqual(workflow.count('ref: ${{ github.workflow_sha }}'), 2)
+        self.assertEqual(workflow.count('persist-credentials: false'), 2)
+        self.assertEqual(workflow.count('permission-checks: write'), 1)
+        self.assertNotIn('permission-contents: write', workflow)
+        self.assertNotIn('permission-pull-requests: write', workflow)
+        self.assertIn('check.py --protected-code-review --resolve-targets', workflow)

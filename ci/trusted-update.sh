@@ -66,15 +66,30 @@ validate_pr() {
 }
 
 has_exact_head_maintainer_approval() {
-  local current decision
+  local current decision rules checks
   if ! current=$(read_pr); then return 2; fi
   validate_pr "$current"
-  decision=$(jq -er '.reviewDecision' <<<"$current") || return 2
+  decision=$(jq -er '.reviewDecision | if . == null then "" else strings end' <<<"$current") || return 2
   case "$decision" in
     APPROVED) return 0 ;;
     REVIEW_REQUIRED | CHANGES_REQUESTED) return 1 ;;
+    '') ;;
     *) return 2 ;;
   esac
+
+  # GitHub can omit reviewDecision with file-scoped native reviewers. Use the
+  # exact-head App verdict only when protected main actually requires it. These
+  # updater branches are bot-authored, so the App can only accept native review.
+  rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$DEFAULT_BRANCH") || return 2
+  if ! jq -e 'any(.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[];
+      .context == "Maintainer decision authority" and .integration_id == 5384448)' <<<"$rules" >/dev/null; then
+    return 1
+  fi
+  checks=$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_HEAD_SHA/check-runs?check_name=Maintainer%20decision%20authority&filter=latest") || return 2
+  jq -e --arg head "$EXPECTED_HEAD_SHA" '
+    [.check_runs[] | select(.app.id == 5384448 and .name == "Maintainer decision authority")] |
+    length == 1 and .[0].head_sha == $head and .[0].status == "completed" and .[0].conclusion == "success"
+  ' <<<"$checks" >/dev/null
 }
 
 if ! pr=$(read_pr); then

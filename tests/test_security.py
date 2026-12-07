@@ -728,6 +728,7 @@ class PolicyCredentialTests(unittest.TestCase):
     def test_live_governed_audit_routes_rules_to_administration_reader(self):
         import base64
         import io
+        import os
         import sys
         from contextlib import redirect_stdout
         from copy import deepcopy
@@ -762,7 +763,8 @@ class PolicyCredentialTests(unittest.TestCase):
             self.assertEqual(endpoint, prefix + 'rulesets/21015412')
             return {'enforcement': 'active', 'bypass_actors': []}
 
-        with patch.object(audit, 'repository_api', side_effect=metadata), \
+        with patch.dict(os.environ, {'GH_TOKEN': 'fixture-audit-reader'}), \
+                patch.object(audit, 'repository_api', side_effect=metadata), \
                 patch.object(audit.authority, 'github_api', side_effect=administration), \
                 redirect_stdout(io.StringIO()) as output:
             audit.main()
@@ -794,6 +796,41 @@ class PolicyCredentialTests(unittest.TestCase):
                     audit.audit_api(endpoint)
             administration.assert_not_called()
 
+    def test_writer_rules_require_the_separate_administration_reader(self):
+        import io
+        import os
+        import sys
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        sys.path.insert(0, str(ROOT / 'ci/decisions'))
+        audit = module('audit-policy')
+        from test_native_approvals import scoped_protection_responses, writer_bypass_proof
+        prefix = 'repos/closure-labs/xo-nixpkg/'
+        endpoints = [prefix + 'rules/branches/automation%2Frelease-rolling',
+                     prefix + 'rules/branches/automation%2Frelease-release',
+                     prefix + 'rulesets/23']
+        policy = audit.native.policy(ROOT / 'ci/publication-policy.json')
+        responses = scoped_protection_responses()
+        responses[prefix + 'rulesets/23'].pop('bypass_actors')
+        with patch.dict(os.environ, {'GH_TOKEN': 'fixture-audit-reader',
+                                    'REPOSITORY_READ_TOKEN': 'fixture-repository-reader',
+                                    'NATIVE_SECRET_OBSERVER_TOKEN': 'fixture-other-observer'}), \
+                patch.object(audit.native, 'policy', return_value=policy), \
+                patch.object(audit.authority, 'github_api', side_effect=responses.__getitem__) as administration, \
+                patch.object(audit.native, 'protection_writer_graphql', return_value=writer_bypass_proof()) as graphql, \
+                patch.object(audit, 'repository_api') as metadata, redirect_stdout(io.StringIO()) as output:
+            audit.main()
+            self.assertEqual(json.loads(output.getvalue())['status'], 'verified')
+            self.assertEqual([call.args[0] for call in administration.call_args_list if call.args[0] in endpoints],
+                             endpoints)
+            graphql.assert_called_once_with(23, token='fixture-audit-reader')
+            administration.reset_mock()
+            with patch.dict(os.environ, {'GH_TOKEN': ''}):
+                with self.assertRaisesRegex(ValueError, 'protection observer'):
+                    audit.audit_api(endpoints[0])
+            administration.assert_not_called()
+            metadata.assert_not_called()
+
     def test_workflows_use_inherited_variables_and_minted_queue_token(self):
         audit = (ROOT / '.github/workflows/security-audit.yml').read_text()
         queue = (ROOT / '.github/workflows/queue-automation.yml').read_text()
@@ -802,6 +839,50 @@ class PolicyCredentialTests(unittest.TestCase):
         self.assertIn('REPOSITORY_READ_TOKEN: ${{ github.token }}', audit)
         self.assertIn('steps.queue.outputs.token', queue)
         self.assertNotIn('secrets.MERGE_QUEUE_TOKEN', queue)
+
+
+class NativeApprovalMigrationTests(unittest.TestCase):
+    def test_activation_preserves_already_staged_file_review_rules(self):
+        import io
+        import sys
+        from contextlib import redirect_stdout
+        from unittest.mock import Mock, patch
+        from test_native_approvals import scoped_protection_responses, writer_bypass_proof
+        migration = module('configure-native-approvals')
+        policy = migration.native.policy(ROOT / 'ci/publication-policy.json')
+        prefix = 'repos/' + policy['repository']
+        responses = scoped_protection_responses()
+        ruleset = responses[prefix + '/rulesets/' + str(policy['rulesetId'])]
+        with self.assertRaisesRegex(ValueError, 'File-scoped review'):
+            migration.prepare_rules(ruleset)
+        responses[prefix + '/rulesets/23'].pop('bypass_actors')
+
+        def read(endpoint, body=None, *, method=None, missing=False):
+            if endpoint == 'graphql':
+                self.assertEqual(method, 'POST')
+                self.assertEqual(body, {'query': migration.native.RELEASE_WRITER_BYPASS_QUERY,
+                                        'variables': {'rulesetId': 23}})
+                return writer_bypass_proof()
+            self.assertIsNone(method)
+            self.assertIsNone(body)
+            if endpoint.startswith(prefix + '/contents/'):
+                path = endpoint.removeprefix(prefix + '/contents/').partition('?ref=')[0]
+                return None if missing else {'path': path}
+            return responses[endpoint]
+
+        api = Mock(side_effect=read)
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(sys, 'argv', ['migration', 'activate', '--backup-dir', temporary]), \
+                patch.object(migration.native, 'policy', return_value=policy), \
+                patch.object(migration.common, 'main_revision', return_value='a' * 40), \
+                patch.object(migration.native.github, 'decode_blob',
+                             side_effect=lambda raw, *_: (ROOT / raw['path']).read_bytes()), \
+                patch.object(migration, 'api', api), patch.object(migration, 'enabled_variable') as enabled, \
+                redirect_stdout(io.StringIO()):
+            migration.main()
+            enabled.assert_called_once_with(prefix, True)
+            self.assertEqual(json.loads((Path(temporary) / 'activate.json').read_text())['ruleset'], ruleset)
+            self.assertEqual(sum(call.args[0] == 'graphql' for call in api.call_args_list), 2)
 
 
 if __name__ == '__main__':

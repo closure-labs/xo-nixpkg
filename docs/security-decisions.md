@@ -1,8 +1,10 @@
 # Native GitHub reviews for code and releases
 
-GitHub PR reviews, CODEOWNERS and the native merge queue own approval. The same
-mechanism reviews code changes and exact release requests. Publication does not
-request a second environment review or use `/decider approve` comments.
+GitHub PR reviews and the native merge queue own approval. The original
+protection mode applies native CODEOWNERS review to every PR. The optional
+sole-maintainer mode uses an App-bound code review check and a native review
+rule scoped to release requests. Publication always requires an independent
+native review of the exact product request.
 
 ## Review a release
 
@@ -24,8 +26,9 @@ request a second environment review or use `/decider approve` comments.
    failed, retry that publisher instead of opening a rolling PR. A rolling
    request cannot authorize release-only tags.
 4. A maintainer reviews the exact request and findings using GitHub's **Approve**
-   review. Native rules require an approving review, CODEOWNERS approval, stale
-   review dismissal, resolved review threads and approval after the last push.
+   review. Review the current head after each update and resolve the review
+   threads. In sole-maintainer mode, only the Decider App can write the two
+   release request branches and a Super Admin must submit the native review.
    Auto-merge requests entry to the native queue once required checks pass.
 5. Merging the request triggers `Publish reviewed products`. Its read-only
    preflight authenticates the evidence again. The publishing job rechecks the
@@ -39,10 +42,9 @@ purpose. A changed product, scan, attempt, policy or purpose requires an updated
 PR and a new native review. The producer's latest attempt must remain successful.
 
 A review accepts the recorded findings for these exact bytes and purpose.
-Risk acceptance no longer carries forward to a new scan or product. Native
-GitHub review and merge history are the approval record; there is no security
-supersession graph, security-decision PR, separate product-decision PR, custom
-App-origin authority check or live team-membership voting engine.
+Risk acceptance applies to the reviewed scan and product. Native GitHub review
+and merge history record the approval. The optional App check independently
+verifies the exact reviewed head and requires native review for release requests.
 
 ## Shared planning and validation
 
@@ -95,6 +97,44 @@ transport when an original artifact has expired.
 The clean-store consumer reads the single native reviewed product and checks
 completed publication receipts, public NAR hashes and signatures.
 
+## Sole-maintainer code review
+
+When sole-maintainer mode is active, Dale can acknowledge his own same-repository
+code PR through **Files changed → Review changes → Comment → Submit review**.
+Use `/decider approve FULL_HEAD_SHA` as the entire review body, with the full
+40-character SHA. GitHub's review commit must match the command and the current
+PR head. Use `/decider withdraw FULL_HEAD_SHA` in a subsequent Comment review to
+withdraw it. Review dismissal, a changed head, requested changes, or a change
+in reviewer eligibility triggers or requires a fresh authority evaluation.
+
+The App verifies Dale's immutable GitHub account ID, active Super Admin
+membership, current repository role, and the complete live rosters. The
+exception is available only while the repository has a sole eligible maintainer.
+Other PRs require an independent exact-head GitHub **Approve** from a Code Owner.
+Release requests and archived decision paths require independent native reviews.
+
+### Activate after review
+
+1. Merge the implementation and the protected `code-review-authority.yml`
+   workflow under the current native review rules. Verify the new App check on a
+   native-approved code PR, a Dale-authored code PR, and an exact merge-group
+   commit. Check that a withdrawal and an updated head block authority.
+2. Finish any pending release reviews under the current rules. Install the
+   [release-writer ruleset](../.github/rulesets/sole-review-release-writers.json)
+   for the two Decider proposal branches. Verify that the App can create and
+   update them and that a human writer is denied. Use fresh Decider proposals
+   after installing the ruleset. Require **Maintainer decision authority** from
+   App `5384448` on `main` alongside the current required checks.
+3. Test the file-scoped Super Admin reviewer rule in a protected trial before
+   switching to the [sole-maintainer main ruleset](../.github/rulesets/sole-review-main.json). An
+   unapproved release must remain blocked, and a release Comment command must
+   leave it blocked. Keep the CI, security audit, CodeQL, stale dismissal, thread
+   resolution, and no-bypass requirements enforced throughout.
+4. Run the native policy audit and confirm that independently approved release
+   requests and official upstream update PRs still enter the native queue. If
+   verification fails, restore the strict native review rules before removing
+   the App requirement. [GitHub file-scoped reviewers](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#required-reviewers)
+
 ## Activation and operations
 
 See [the migration procedure](native-approvals-migration.md) for the staged
@@ -111,5 +151,5 @@ review a PR removing or replacing `.github/release-request.json`. To disable all
 publication, review a policy change setting `enabled` to false.
 
 CI execution approval for external contributors remains a separate GitHub Actions
-control. Trusted-author CI admission can run tests; it grants no merge or release
-approval. Native PR reviews and required checks still govern every merge.
+control. Trusted-author CI admission can run tests. Merge authority comes from
+the active review rules and required checks.

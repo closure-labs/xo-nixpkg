@@ -28,7 +28,7 @@ if [[ "$1 $2" == 'pr view' ]]; then
     --arg repository "${FAKE_REPOSITORY:-example/xo-nixpkg}" \
     --arg decision "${FAKE_REVIEW_DECISION:-REVIEW_REQUIRED}" \
     --argjson auto_merge "$auto_merge" \
-    '{author:{login:$author},autoMergeRequest:$auto_merge,reviewDecision:$decision,baseRefName:"main",headRefName:"automation/test",headRefOid:$head,headRepository:{nameWithOwner:$repository},isDraft:false,state:"OPEN",title:"Trusted update",url:"https://example.invalid/pr/1"}'
+    '{author:{login:$author},autoMergeRequest:$auto_merge,reviewDecision:(if $decision == "NULL" then null else $decision end),baseRefName:"main",headRefName:"automation/test",headRefOid:$head,headRepository:{nameWithOwner:$repository},isDraft:false,state:"OPEN",title:"Trusted update",url:"https://example.invalid/pr/1"}'
 elif [[ "$1 $2" == 'run list' ]]; then
   if [[ ${FAKE_RUN_MISSING:-false} == true ]]; then
     printf '[]\n'
@@ -52,6 +52,8 @@ elif [[ $1 == api ]]; then
       printf '[%s]\n' "${!variable:-[]}"
       ;;
     *'/reviews?'*) printf '[%s]\n' "${FAKE_REVIEWS_JSON:-[]}" ;;
+    *'/rules/branches/'*) printf '%s\n' "${FAKE_AUTHORITY_RULES:-[]}" ;;
+    *'/check-runs?'*) printf '%s\n' "${FAKE_AUTHORITY_CHECKS:-null}" ;;
     *'/collaborators/'*'/permission'*)
       if [[ ${FAKE_PERMISSION_ERROR:-false} == true ]]; then
         echo 'gh: Not Found (HTTP 404)' >&2
@@ -150,6 +152,22 @@ done
 run_trusted trusted-maintainer "$temporary/result.json" FAKE_AUTO_MERGE=true >/dev/null
 assert_status awaiting-review "$temporary/result.json"
 run_trusted trusted-maintainer "$temporary/result.json" FAKE_REVIEW_DECISION=APPROVED >/dev/null
+assert_status queued "$temporary/result.json"
+grep -Fq -- '--match-head-commit abc123' "$temporary/merge.log"
+# A path-scoped native ruleset can omit reviewDecision. Require the exact
+# successful check from the App configured for protected main in that case.
+rm -f "$temporary/merge.log"
+rules='[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Maintainer decision authority","integration_id":5384448}]}}]'
+check='{"check_runs":[{"app":{"id":5384448},"name":"Maintainer decision authority","head_sha":"abc123","status":"completed","conclusion":"success"}]}'
+run_trusted trusted-maintainer "$temporary/result.json" FAKE_REVIEW_DECISION=NULL FAKE_AUTHORITY_CHECKS="$check" >/dev/null
+assert_status awaiting-review "$temporary/result.json"
+[[ ! -e $temporary/merge.log ]]
+run_trusted trusted-maintainer "$temporary/result.json" FAKE_REVIEW_DECISION=NULL \
+  FAKE_AUTHORITY_RULES="$rules" FAKE_AUTHORITY_CHECKS="${check/abc123/old-head}" >/dev/null
+assert_status awaiting-review "$temporary/result.json"
+[[ ! -e $temporary/merge.log ]]
+run_trusted trusted-maintainer "$temporary/result.json" FAKE_REVIEW_DECISION=NULL \
+  FAKE_AUTHORITY_RULES="$rules" FAKE_AUTHORITY_CHECKS="$check" >/dev/null
 assert_status queued "$temporary/result.json"
 grep -Fq -- '--match-head-commit abc123' "$temporary/merge.log"
 # Comment commands and custom permission observations cannot approve a release.
