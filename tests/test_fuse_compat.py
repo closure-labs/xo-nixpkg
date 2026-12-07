@@ -32,15 +32,24 @@ class FuseCompatibility(unittest.TestCase):
         flake = (ROOT / 'flake.nix').read_text()
         self.assertEqual(flake.count('pkgs.callPackage ./nix/fuse2-compat'), 1)
         self.assertIn('fuse2 = pkgs.callPackage ./nix/fuse2-compat { };', flake)
-        vhdi = (ROOT / 'nix/libvhdi.nix').read_text()
-        self.assertIn('    fuse3\n', vhdi)
-        self.assertNotIn('    fuse2\n', vhdi)
+        self.assertIn('inherit (libvhdi-nixpkg.packages.${system}) libvhdi;', flake)
         xo = (ROOT / 'default.nix').read_text()
         self.assertIn('lib.versions.major fuse2.version == "2"', xo)
         self.assertNotIn('  fuse,', xo)
         self.assertIn('${lib.getDev fuse2}/include/fuse', xo)
         self.assertIn('${lib.getLib fuse2}/lib/libfuse.so', xo)
         self.assertNotIn('include/fuse3', xo)
+
+    def test_libvhdi_uses_a_locked_closure_labs_archive_and_shared_nixpkgs(self):
+        lock = json.loads((ROOT / 'flake.lock').read_text())
+        nodes = lock['nodes']
+        name = nodes[lock['root']]['inputs']['libvhdi-nixpkg']
+        libvhdi = nodes[name]
+        self.assertEqual(libvhdi['inputs']['nixpkgs'], ['nixpkgs'])
+        self.assertEqual(libvhdi['locked']['type'], 'tarball')
+        self.assertRegex(libvhdi['locked']['url'],
+                         r'^https://github\.com/closure-labs/libvhdi-nixpkg/archive/[a-f0-9]{64}\.tar\.gz$')
+        self.assertTrue(libvhdi['locked']['narHash'].startswith('sha256-'))
 
     def test_runtime_feature_and_security_checks_remain(self):
         xo = (ROOT / 'default.nix').read_text()

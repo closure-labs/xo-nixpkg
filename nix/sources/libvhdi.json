@@ -1,8 +1,0 @@
-{
-  "schemaVersion": 1,
-  "type": "Url",
-  "url": "https://github.com/libyal/libvhdi/releases/download/20260901/libvhdi-alpha-20260901.tar.gz",
-  "unpack": true,
-  "version": "20260901",
-  "hash": "sha256-pduWgVQXF2EYeNiO+45J3qwXl1aWjFeP1mPYvPFYAI4="
-}

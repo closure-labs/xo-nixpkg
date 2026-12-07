@@ -130,7 +130,7 @@ xo-nixpkg does not build Maestro's Determinate input.
 
 ## Inspect source locks
 
-Both upstream pins are exposed as pure flake data:
+Inspect the Xen Orchestra channel pins as pure flake data.
 
 ```bash
 nix eval --json .#lib.sourcePins
@@ -138,8 +138,8 @@ nix eval --json .#lib.sourcePins
 
 The XO lock records the `latest`, `stable`, and `rolling` revisions and their
 dependency hashes. The corresponding flake inputs provide Nix-native immutable
-source locks. The libvhdi lock records the exact official release tarball. XO
-Lite releases are intentionally not represented.
+source locks. The `libvhdi-nixpkg` entry in `flake.lock` records the exact
+standalone packaging archive. That package pins the official libvhdi release.
 
 ## Reuse the CI plan contract
 

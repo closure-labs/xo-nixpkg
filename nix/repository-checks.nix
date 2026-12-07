@@ -137,7 +137,6 @@ let
             ${pkgs.lib.getExe applications.publish}
           grep -F 'xo-nixpkg-classify-ci' source/ci/run.sh
           grep -F '/scripts/update.sh' source/ci/update-xo.sh
-          grep -F 'xo-nixpkg-update-libvhdi-source' source/ci/update-libvhdi.sh
           grep -F 'xo-nixpkg-trusted-update' source/ci/queue-automation.sh
           grep -F 'determinate-nixd fix hashes --auto-apply' \
             ${pkgs.lib.getExe applications.fixNixHashes}
@@ -145,7 +144,6 @@ let
             ${pkgs.lib.getExe applications.tagXoRelease}
           if rg '(ci|scripts)/[A-Za-z0-9._-]+\\.sh' \
             source/ci/run.sh \
-            source/ci/update-libvhdi.sh \
             source/ci/queue-automation.sh; then
             echo 'Composed applications must invoke packaged sibling executables' >&2
             exit 1
@@ -170,7 +168,6 @@ let
           bash source/tests/update-effects.sh
           bash source/tests/prewarm-candidate.sh
           bash source/tests/prewarm-rolling.sh
-          bash source/tests/update-libvhdi.sh
           bash source/tests/update-noop.sh
           XO_NIXPKG_UPDATE_XO_WRAPPER=${pkgs.lib.getExe applications.updateXo} \
             bash source/tests/update-noop.sh

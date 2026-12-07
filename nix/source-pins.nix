@@ -3,11 +3,9 @@
 let
   pins = {
     xenOrchestra = builtins.fromJSON (builtins.readFile ./sources/xen-orchestra.json);
-    libvhdi = builtins.fromJSON (builtins.readFile ./sources/libvhdi.json);
   };
   isHash = value: builtins.isString value && lib.hasPrefix "sha256-" value;
   xo = pins.xenOrchestra;
-  vhdi = pins.libvhdi;
   isVersion = version: builtins.isString version && builtins.match "[0-9]+(\\.[0-9]+)+" version != null;
   normalizeVersion = version:
     let
@@ -58,12 +56,4 @@ assert lib.assertMsg (
       compareVersions latest.version stable.version > 0
   )
 ) "invalid Xen Orchestra stable pin or latest fallback";
-assert lib.assertMsg (
-  vhdi.schemaVersion == 1
-  && vhdi.type == "Url"
-  && vhdi.unpack == true
-  && builtins.match "[0-9]{8}" vhdi.version != null
-  && lib.hasSuffix "/libvhdi-alpha-${vhdi.version}.tar.gz" vhdi.url
-  && isHash vhdi.hash
-) "invalid libvhdi source-lock contract";
 pins

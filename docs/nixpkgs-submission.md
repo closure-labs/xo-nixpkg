@@ -8,7 +8,7 @@ Revisit a single-release Xen Orchestra package after the blockers below are reso
 ## Current Scope
 
 - `xen-orchestra-ce`: maintained in this repo (`default.nix`)
-- `libvhdi`: maintained in this repo at `nix/libvhdi.nix` from a locked official release asset.
+- The standalone repository maintains `libvhdi` and its fixed-VHD tests. [Standalone libvhdi](https://github.com/closure-labs/libvhdi-nixpkg)
 
 ## Upstream FUSE compatibility blocker
 
@@ -107,11 +107,9 @@ git push origin xen-orchestra-ce-init
 
 ## libvhdi Submission Notes
 
-If `libvhdi` is not yet in nixpkgs, prepare it from `nix/libvhdi.nix` and
-replace the injected `source` argument with the corresponding nixpkgs
-`fetchurl` expression with the flat hash of the release archive. Keep FUSE 3
-as its sole FUSE dependency. Run the upstream suite and a downstream test
-that opens a representative disk image before advertising support.
+Use the standalone derivation and fixed-VHD fixtures for any future Nixpkgs
+submission. Follow the standalone repository's validation and maintainer
+instructions. [libvhdi submission guide](https://github.com/closure-labs/libvhdi-nixpkg/blob/main/docs/nixpkgs-submission.md)
 
 ## References
 

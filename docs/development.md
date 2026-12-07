@@ -118,10 +118,10 @@ nix build .#stable
 nix build .#rolling
 nix build .#supply-protector-latest
 
-# Validate the in-repository FUSE3 libvhdi package
+# Validate the shared FUSE 3 libvhdi package and fixed VHD read
 nix eval --raw .#packages.x86_64-linux.libvhdi.name
 nix eval --raw .#packages.x86_64-linux.libvhdi.fuseBackend
-nix build --no-link .#libvhdi
+nix build --no-link .#libvhdi .#packages.x86_64-linux.libvhdi.tests.fixed-vhd
 
 # Execute the full repository pipeline used by CI
 nix run .#ci
@@ -247,15 +247,15 @@ The `update-xo-upstream` app remains as a compatibility alias.
 
 ## Updating libvhdi
 
-`libvhdi` is built from the compact `nix/sources/libvhdi.json` lock for
-upstream's official release asset. The updater includes GitHub prereleases,
-accepts only numeric date versions, requires the matching tarball, and refuses
-downgrades. A flake input is deliberately not used because the asset URL embeds
-its release version and therefore cannot discover its successor.
+The standalone flake owns the libvhdi derivation and tracks upstream releases.
+XO re-exports its FUSE 3 package using the same locked Nixpkgs input as the rest
+of the project. Choose a reviewed standalone commit and replace the full commit
+ID in the `libvhdi-nixpkg` archive URL in `flake.nix`. The archive URL supports
+the standalone repository's SHA-256 Git history. [Standalone libvhdi](https://github.com/closure-labs/libvhdi-nixpkg)
 
 ```bash
-nix run --accept-flake-config .#update-libvhdi
-nix build --accept-flake-config --no-link .#libvhdi
+nix flake lock --accept-flake-config
+nix build --accept-flake-config --no-link .#libvhdi .#packages.x86_64-linux.libvhdi.tests.fixed-vhd
 ```
 
 ## Testing
