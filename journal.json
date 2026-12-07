@@ -27,6 +27,22 @@
       "verifiedAt": "2026-12-07T19:05:51.973522+00:00",
       "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
     },
+    "github-release": {
+      "destination": "github-release",
+      "expected": {
+        "revision": "b7e3ed25496035880b82e0c4acd3685d37c5de63",
+        "tag": "v0.10.6"
+      },
+      "observed": {
+        "revision": "b7e3ed25496035880b82e0c4acd3685d37c5de63",
+        "tag": "v0.10.6"
+      },
+      "productHash": "8ff0c46515c1c59554a8dbdde1a04d5c52d447aba45c3df4d64ed3a59285d150",
+      "schema": 1,
+      "status": "verified",
+      "verifiedAt": "2026-12-07T19:10:03.534950+00:00",
+      "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
+    },
     "handoff": {
       "destination": "handoff",
       "expected": {
@@ -169,6 +185,14 @@
         "tag": "v0.10.6"
       },
       "name": "project-tag",
+      "state": "complete"
+    },
+    {
+      "identity": {
+        "revision": "b7e3ed25496035880b82e0c4acd3685d37c5de63",
+        "tag": "v0.10.6"
+      },
+      "name": "github-release",
       "state": "complete"
     }
   ]
