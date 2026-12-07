@@ -1,0 +1,145 @@
+diff --git a/packages/xo-server/src/index.mjs b/packages/xo-server/src/index.mjs
+--- a/packages/xo-server/src/index.mjs
++++ b/packages/xo-server/src/index.mjs
+@@ -42,6 +42,7 @@
+ import { Peer as JsonRpcPeer } from 'json-rpc-peer'
+
+ import ensureArray from './_ensureArray.mjs'
++import { getGenerationConfigFile, loadGenerationConfig, requireStorePath } from './_nixGenerationConfig.mjs'
+ import Xo from './xo.mjs'
+
+ import bodyParser from 'body-parser'
+@@ -455,8 +456,11 @@
+ // See https://github.com/nodejs/help/issues/3380
+ const requireResolve = createRequire(import.meta.url).resolve
+
+-async function registerPlugin(pluginPath, pluginName) {
+-  const plugin = (await import(requireResolve(pluginPath))).default
++async function registerPlugin(pluginPath, pluginName, useGenerationConfig) {
++  if (useGenerationConfig) pluginPath = await requireStorePath(pluginPath, 'XO plugin package')
++  const entry = requireResolve(pluginPath)
++  if (useGenerationConfig) await requireStorePath(entry, 'XO plugin')
++  const plugin = (await import(entry)).default
+   const {
+     description,
+     keywords,
+@@ -505,10 +509,10 @@
+   )
+ }
+
+-function registerPluginWrapper(pluginPath, pluginName) {
++function registerPluginWrapper(pluginPath, pluginName, useGenerationConfig) {
+   logPlugin.info(`register ${pluginName}`)
+
+-  return registerPlugin.call(this, pluginPath, pluginName).then(
++  return registerPlugin.call(this, pluginPath, pluginName, useGenerationConfig).then(
+     () => {
+       logPlugin.info(`successfully register ${pluginName}`)
+     },
+@@ -519,13 +523,15 @@
+   )
+ }
+
+-async function findPluginsInPath(path, prefix) {
+-  const entries = await fse.readdir(path).catch(error => {
+-    if (error.code === 'ENOENT') {
+-      return []
+-    }
++async function findPluginsInPath(path, prefix, useGenerationConfig) {
++  let entries
++  try {
++    if (useGenerationConfig) path = await requireStorePath(path, 'XO plugin lookup path')
++    entries = await fse.readdir(path)
++  } catch (error) {
++    if (error.code === 'ENOENT') return
+     throw error
+-  })
++  }
+
+   for (const entry of entries) {
+     if (entry.startsWith(prefix)) {
+@@ -537,14 +543,16 @@
+   }
+ }
+
+-async function registerPlugins(xo) {
++async function registerPlugins(xo, useGenerationConfig) {
+   const pluginPaths = new Map()
+   for (const path of xo.config.get('plugins.lookupPaths')) {
+-    await findPluginsInPath.call(pluginPaths, `${path}/@xen-orchestra`, 'server-')
+-    await findPluginsInPath.call(pluginPaths, path, 'xo-server-')
+-  }
+-
+-  await Promise.all(Array.from(pluginPaths.entries(), ([name, path]) => registerPluginWrapper.call(xo, path, name)))
++    await findPluginsInPath.call(pluginPaths, `${path}/@xen-orchestra`, 'server-', useGenerationConfig)
++    await findPluginsInPath.call(pluginPaths, path, 'xo-server-', useGenerationConfig)
++  }
++
++  await Promise.all(
++    Array.from(pluginPaths.entries(), ([name, path]) => registerPluginWrapper.call(xo, path, name, useGenerationConfig))
++  )
+ }
+
+ // ===================================================================
+@@ -929,7 +937,7 @@
+
+ // ===================================================================
+
+-const USAGE = `Usage: ${APP_NAME} [--safe-mode]
++const USAGE = `Usage: ${APP_NAME} [--safe-mode] [--nix-generation-config=ABSOLUTE_FILE]
+
+ ${APP_NAME} v${APP_VERSION} (https://github.com/vatesfr/xen-orchestra/commit/${__GIT_COMMIT__})`
+
+@@ -961,7 +969,16 @@
+
+   log.info(`Starting ${APP_NAME} v${APP_VERSION} (https://github.com/vatesfr/xen-orchestra/commit/${__GIT_COMMIT__})`)
+
+-  const config = await loadConfiguration()
++  const generationConfigFile = getGenerationConfigFile(args)
++  const useGenerationConfig = generationConfigFile !== undefined
++  const config = useGenerationConfig
++    ? await loadGenerationConfig({
++        appDir: APP_DIR,
++        appName: APP_NAME,
++        configFile: generationConfigFile,
++        localConfigFile: LOCAL_CONFIG_FILE,
++      })
++    : await loadConfiguration()
+
+   {
+     const { enabled, ...options } = config.blockedAtOptions
+@@ -1044,6 +1061,7 @@
+     express,
+     httpServer: webServer,
+     safeMode,
++    watchConfig: !useGenerationConfig,
+   })
+
+   // Register web server close on XO stop.
+@@ -1090,7 +1108,7 @@
+   setUpProxies(express, config.http.proxies, xo, useForwardedHeaders)
+
+   if (!safeMode) {
+-    await registerPlugins(xo)
++    await registerPlugins(xo, useGenerationConfig)
+     xo.emit('plugins:registered')
+   }
+
+diff --git a/@xen-orchestra/mixins/Config.mjs b/@xen-orchestra/mixins/Config.mjs
+--- a/@xen-orchestra/mixins/Config.mjs
++++ b/@xen-orchestra/mixins/Config.mjs
+@@ -12,11 +12,13 @@
+ const niceGet = (value, path) => (path === undefined || path.length === 0 ? value : get(value, path))
+
+ export default class Config {
+-  constructor(app, { appDir, appName, config }) {
++  constructor(app, { appDir, appName, config, watchConfig = true }) {
+     this._app = app
+     this._appDir = appDir
+     this._config = config
+     const watchers = (this._watchers = new Set())
++
++    if (!watchConfig) return
+
+     app.hooks.on('start', async () => {
+       app.hooks.once(
