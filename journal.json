@@ -91,6 +91,24 @@
       "verifiedAt": "2026-12-07T02:14:24.321428+00:00",
       "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
     },
+    "release-refs": {
+      "destination": "release-refs",
+      "expected": {
+        "refs/heads/xo-6.11": "bbc8fd3685abe72d67185f00ca443abe66b3c12a",
+        "refs/tags/latest": "bbc8fd3685abe72d67185f00ca443abe66b3c12a",
+        "refs/tags/stable": "bbc8fd3685abe72d67185f00ca443abe66b3c12a"
+      },
+      "observed": {
+        "refs/heads/xo-6.11": "bbc8fd3685abe72d67185f00ca443abe66b3c12a",
+        "refs/tags/latest": "bbc8fd3685abe72d67185f00ca443abe66b3c12a",
+        "refs/tags/stable": "bbc8fd3685abe72d67185f00ca443abe66b3c12a"
+      },
+      "productHash": "dca79c29cb6bbf6fa95adca4ef3c0b3518f686b3f707bad1d6fb8e5515b8c1f5",
+      "schema": 1,
+      "status": "verified",
+      "verifiedAt": "2026-12-07T02:16:02.823739+00:00",
+      "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
+    },
     "xo-tag": {
       "destination": "xo-tag",
       "expected": {
@@ -193,6 +211,15 @@
         "tag": "v0.10.5"
       },
       "name": "github-release",
+      "state": "complete"
+    },
+    {
+      "identity": {
+        "refs/heads/xo-6.11": "bbc8fd3685abe72d67185f00ca443abe66b3c12a",
+        "refs/tags/latest": "bbc8fd3685abe72d67185f00ca443abe66b3c12a",
+        "refs/tags/stable": "bbc8fd3685abe72d67185f00ca443abe66b3c12a"
+      },
+      "name": "release-refs",
       "state": "complete"
     }
   ]
