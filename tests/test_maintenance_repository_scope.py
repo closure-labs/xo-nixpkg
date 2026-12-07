@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class MaintenanceScope(unittest.TestCase):
     def test_all_organization_maintenance_jobs_have_repository_guard(self):
-        files = ['qualification.yml', 'prewarm-runtime.yml', 'libvhdi-input-update.yml',
+        files = ['qualification.yml', 'prewarm-runtime.yml',
                  'update-rolling.yml', 'update-check.yml', 'security-scan.yml',
                  'consumer-probe.yml', 'queue-automation.yml', 'security-audit.yml',
                  'release-proposal.yml', 'publish.yml']

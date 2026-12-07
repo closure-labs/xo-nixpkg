@@ -20,10 +20,10 @@ nix build .#supply-protector-latest
 jq .subject result/assertion.json
 sha256sum --check --strict result/SHA256SUMS
 
-# Validate the source-locked libvhdi package and FUSE3 linkage
+# Validate the shared FUSE 3 libvhdi package and fixed VHD read
 nix eval --raw .#packages.x86_64-linux.libvhdi.name
 nix eval --raw .#packages.x86_64-linux.libvhdi.fuseBackend
-nix build --no-link .#libvhdi
+nix build --no-link .#libvhdi .#packages.x86_64-linux.libvhdi.tests.fixed-vhd
 
 # Inspect or run the exact independent attribute-build plan used by CI
 nix eval --json .#lib.ciPlans.x86_64-linux.validation

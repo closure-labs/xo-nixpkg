@@ -50,11 +50,6 @@ if ! candidates_json=$(jq -c \
         .title == "xen-orchestra-ce rolling: refresh upstream" then
         {author:$author,branch:.head.ref,number,title,sha:.head.sha,
          kind:"xo-rolling",approvalPolicy:"automatic"}
-      elif $author == $update_author and
-        (.head.ref | test("^update/libvhdi-[0-9]{8}$")) and
-        .title == (.head.ref | sub("^update/libvhdi-"; "libvhdi: update to ")) then
-        {author:$author,branch:.head.ref,number,title,sha:.head.sha,
-         kind:"libvhdi",approvalPolicy:"automatic"}
       else empty
       end
       ]
@@ -81,10 +76,6 @@ validate_candidate_paths() {
           (.filename == "flake.lock" or .filename == "devenv.lock") and
           .status == "modified" and (.previous_filename? == null))
       ' \
-        <<<"$files" >/dev/null
-      ;;
-    libvhdi)
-      jq -e '[add[].filename] | sort | unique == ["nix/sources/libvhdi.json"]' \
         <<<"$files" >/dev/null
       ;;
     dependabot-actions)

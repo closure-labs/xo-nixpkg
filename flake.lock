@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "libvhdi-nixpkg": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796513018,
+        "narHash": "sha256-RJRy2EpguUIHwNik5rtmD+ewwOKbTjaLL/hA14BrmUw=",
+        "type": "tarball",
+        "url": "https://github.com/closure-labs/libvhdi-nixpkg/archive/510a0065c6b09502f17de14eab8dbe8b3303757441160f5d5e837679e7d41d01.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/closure-labs/libvhdi-nixpkg/archive/510a0065c6b09502f17de14eab8dbe8b3303757441160f5d5e837679e7d41d01.tar.gz"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795234589,
@@ -18,6 +35,7 @@
     },
     "root": {
       "inputs": {
+        "libvhdi-nixpkg": "libvhdi-nixpkg",
         "nixpkgs": "nixpkgs",
         "tack-source": "tack-source",
         "xo-latest": "xo-latest",

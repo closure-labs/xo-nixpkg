@@ -19,8 +19,7 @@ class WorkflowContracts(unittest.TestCase):
 
     def test_privileged_producers_only_run_for_main(self):
         for name, job in [('qualification.yml', 'qualify'), ('update-check.yml', 'update'),
-                          ('update-rolling.yml', 'update'),
-                          ('libvhdi-input-update.yml', 'update')]:
+                          ('update-rolling.yml', 'update')]:
             with self.subTest(workflow=name):
                 source = (WORKFLOWS / name).read_text()
                 self.assertRegex(source, rf"  {job}:\n    if: github.repository == 'closure-labs/xo-nixpkg' && \(github.ref == 'refs/heads/main'\)")

@@ -629,31 +629,6 @@ rec {
     '';
   };
 
-  updateLibvhdiSource = mkRepositoryApplication {
-    name = "xo-nixpkg-update-libvhdi-source";
-    script = ../scripts/update-libvhdi.sh;
-    runtimeInputs = with pkgs; [
-      coreutils
-      curl
-      jq
-      nix
-    ];
-  };
-
-  updateLibvhdi = mkRepositoryApplication {
-    name = "xo-nixpkg-update-libvhdi";
-    script = ../ci/update-libvhdi.sh;
-    runtimeInputs =
-      with pkgs;
-      [
-        coreutils
-        curl
-        jq
-        nix
-      ]
-      ++ [ updateLibvhdiSource ];
-  };
-
   openUpdatePr = mkRepositoryApplication {
     name = "xo-nixpkg-open-update-pr";
     script = ../ci/open-update-pr.sh;

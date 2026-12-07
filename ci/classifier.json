@@ -506,7 +506,7 @@
       "publication": []
     },
     {
-      "pattern": "^(ci/(update-xo|update-libvhdi|update-devenv-modules|open-update-pr)\\.sh|scripts/)",
+      "pattern": "^(ci/(update-xo|update-devenv-modules|open-update-pr)\\.sh|scripts/)",
       "validation": [
         "repository-policy",
         "source-update-fixtures",
@@ -518,7 +518,7 @@
       ]
     },
     {
-      "pattern": "^tests/(update-xo|update-effects|update-libvhdi|update-noop)\\.sh$",
+      "pattern": "^tests/(update-xo|update-effects|update-noop)\\.sh$",
       "validation": [
         "repository-policy",
         "source-update-fixtures"
@@ -598,24 +598,6 @@
         "supply-protector-rolling",
         "xo-fuse-linkage",
         "xo-server-service",
-        "source-update-fixtures"
-      ],
-      "publication": [
-        "xo-latest",
-        "xo-stable",
-        "xo-rolling",
-        "supply-protector-latest",
-        "supply-protector-stable",
-        "supply-protector-rolling"
-      ]
-    },
-    {
-      "pattern": "^(nix/libvhdi\\.nix|nix/sources/libvhdi\\.json)$",
-      "validation": [
-        "libvhdi",
-        "supply-protector-latest",
-        "supply-protector-stable",
-        "supply-protector-rolling",
         "source-update-fixtures"
       ],
       "publication": [

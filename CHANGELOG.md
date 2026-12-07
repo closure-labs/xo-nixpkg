@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Source the FUSE 3 `libvhdi` package from a pinned Closure Labs standalone
+  flake and use its upstream-release tracking.
+
 ## [0.10.5] - 2026-12-05
 
 ### Added

@@ -12,6 +12,10 @@ rec {
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    libvhdi-nixpkg = {
+      url = "tarball+https://github.com/closure-labs/libvhdi-nixpkg/archive/510a0065c6b09502f17de14eab8dbe8b3303757441160f5d5e837679e7d41d01.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     tack-source = {
       url = "github:manic-systems/tack/673997981720feebb3870645932b6cfe6657db9f";
       flake = false;
@@ -34,6 +38,7 @@ rec {
     {
       self,
       nixpkgs,
+      libvhdi-nixpkg,
       tack-source,
       xo-latest,
       xo-rolling,
@@ -156,13 +161,7 @@ rec {
           security-applicability = applications.securityApplicability;
           security-scan = applications.securityScan;
           security-review-all = applications.securityReviewAll;
-          libvhdi = pkgs.callPackage ./nix/libvhdi.nix {
-            inherit (sourcePins.libvhdi) version;
-            source = pkgs.fetchzip {
-              inherit (sourcePins.libvhdi) url hash;
-              extension = "tar";
-            };
-          };
+          inherit (libvhdi-nixpkg.packages.${system}) libvhdi;
           flake-plan-runner = flakePlanRunner;
           default = latest;
         }
@@ -255,7 +254,6 @@ rec {
           prewarm-release-candidate = mkApp applications.prewarmRelease "Realize exact official channel candidates locally";
           prewarm-runtime = mkApp applications.prewarmRuntime "Realize the protected source runtime locally";
           update-xo-upstream = mkApp applications.updateXoRolling "Compatibility alias for the rolling XO updater";
-          update-libvhdi = mkApp applications.updateLibvhdi "Update and validate the official libvhdi release";
           open-update-pr = mkApp applications.openUpdatePr "Commit and open one allowlisted source update pull request";
           update-devenv-modules = mkApp applications.updateDevenvModules "Refresh native Devenv modules without advancing nixpkgs";
         }
@@ -294,7 +292,12 @@ rec {
             inherit pkgs;
             xen-orchestra-ce = self.packages.${system}.latest;
           };
-          libvhdi = self.packages.${system}.libvhdi;
+          libvhdi =
+            let
+              inherit (self.packages.${system}) libvhdi;
+            in
+            assert pkgs.lib.assertMsg (libvhdi.fuseBackend == "fuse3") "libvhdi must use FUSE 3";
+            libvhdi;
         }
       );
     };

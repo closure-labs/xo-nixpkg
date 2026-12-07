@@ -9,19 +9,12 @@ trap 'rm -rf "$temporary"' EXIT
 mkdir -p "$temporary/bin"
 cp "$root/nix/sources/xen-orchestra.json" "$temporary/xo.json"
 cp "$root/flake.nix" "$temporary/flake.nix"
-cp "$root/nix/sources/libvhdi.json" "$temporary/libvhdi.json"
 
 xo_version=$(jq -er .channels.latest.version "$temporary/xo.json")
 stable_version=$(jq -er 'if .channels.stable.fallbackToLatest then "0.0" else .channels.stable.version end' \
   "$temporary/xo.json")
 printf '## **%s**\n<img id="latest" />\n## **%s**\n<img id="stable" />\n' \
   "$xo_version" "$stable_version" >"$temporary/channels.md"
-
-vhdi_version=$(jq -er .version "$temporary/libvhdi.json")
-vhdi_url=$(jq -er .url "$temporary/libvhdi.json")
-cat >"$temporary/releases.json" <<JSON
-[{"tag_name":"$vhdi_version","draft":false,"prerelease":true,"assets":[{"name":"libvhdi-alpha-$vhdi_version.tar.gz","browser_download_url":"$vhdi_url"}]}]
-JSON
 
 printf '#!%s\n' "$(command -v bash)" >"$temporary/bin/nix"
 cat >>"$temporary/bin/nix" <<'SH'
@@ -51,10 +44,3 @@ if [[ -s $temporary/nix.log ]]; then
   echo 'No-change XO updater invoked Nix' >&2
   exit 1
 fi
-
-LIBVHDI_PIN_FILE="$temporary/libvhdi.json" \
-LIBVHDI_RELEASES_JSON="$temporary/releases.json" \
-XO_NIXPKG_SOURCE_ROOT="$root" \
-XO_NIXPKG_UPDATE_LIBVHDI_SOURCE_COMMAND="$root/scripts/update-libvhdi.sh" \
-  bash "$root/ci/update-libvhdi.sh" "$temporary/libvhdi-output"
-grep -Fx 'changed=false' "$temporary/libvhdi-output" >/dev/null

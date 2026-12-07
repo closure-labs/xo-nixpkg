@@ -10,9 +10,10 @@ trap 'rm -rf -- "$temporary"' EXIT
 jq -e '
   .schemaVersion == 2 and
   [.publicationTargets[].name] == ["xo-latest", "xo-stable", "xo-rolling", "supply-protector-latest", "supply-protector-stable", "supply-protector-rolling", "automation-runtime"] and
-  ([.pathRules[] |
-    select(.pattern == "^(nix/libvhdi\\.nix|nix/sources/libvhdi\\.json)$") |
-    .publication[]] == ["xo-latest", "xo-stable", "xo-rolling", "supply-protector-latest", "supply-protector-stable", "supply-protector-rolling"])
+  any(.validationTargets[]; .name == "libvhdi" and .attribute == "checks.x86_64-linux.libvhdi") and
+  any(.pathRules[];
+    .pattern as $pattern |
+    ("flake.lock" | test($pattern)) and .validation == ["*"] and .publication == ["*"])
 ' "$root/ci/classifier.json" >/dev/null
 
 fixture=$temporary/repository
