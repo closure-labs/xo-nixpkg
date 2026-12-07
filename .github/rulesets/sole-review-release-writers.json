@@ -1,0 +1,21 @@
+{
+  "name": "Restrict XO release request writer branches",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [
+    {"actor_type": "Integration", "actor_id": 5384448, "bypass_mode": "always"}
+  ],
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "refs/heads/automation/release-rolling",
+        "refs/heads/automation/release-release"
+      ]
+    }
+  },
+  "rules": [
+    {"type": "creation"},
+    {"type": "update", "parameters": {"update_allows_fetch_and_merge": false}}
+  ]
+}

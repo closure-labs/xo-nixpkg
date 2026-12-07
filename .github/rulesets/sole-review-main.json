@@ -1,0 +1,75 @@
+{
+  "name": "Protect main with merge queue and CI gate",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": ["~DEFAULT_BRANCH"]
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "allowed_merge_methods": ["merge"],
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "require_extra_approval_for_unattributed_changes": true,
+        "required_review_thread_resolution": true,
+        "dismissal_restriction": {"enabled": false, "allowed_actors": []},
+        "required_reviewers": [
+          {
+            "minimum_approvals": 1,
+            "file_patterns": [".github/release-request.json"],
+            "reviewer": {"type": "Team", "id": 20196962}
+          }
+        ]
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {"context": "CI gate", "integration_id": 15368},
+          {"context": "Analyze (actions)", "integration_id": 15368},
+          {"context": "Analyze (python)", "integration_id": 15368},
+          {"context": "Analyze (javascript-typescript)", "integration_id": 15368},
+          {"context": "Repository security audit", "integration_id": 15368},
+          {"context": "Maintainer decision authority", "integration_id": 5384448}
+        ]
+      }
+    },
+    {
+      "type": "merge_queue",
+      "parameters": {
+        "merge_method": "MERGE",
+        "max_entries_to_build": 3,
+        "min_entries_to_merge": 1,
+        "max_entries_to_merge": 1,
+        "min_entries_to_merge_wait_minutes": 0,
+        "grouping_strategy": "ALLGREEN",
+        "check_response_timeout_minutes": 300
+      }
+    },
+    {
+      "type": "code_scanning",
+      "parameters": {
+        "code_scanning_tools": [
+          {"tool": "CodeQL", "alerts_threshold": "errors", "security_alerts_threshold": "high_or_higher"}
+        ]
+      }
+    }
+  ]
+}

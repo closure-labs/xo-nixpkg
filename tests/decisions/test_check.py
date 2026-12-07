@@ -60,6 +60,50 @@ class Checks(unittest.TestCase):
         api.reviews = []
         self.assertEqual(mod.check_pr(REPO, 7, BOT, github=api)['status'], 'not-required')
 
+    def test_protected_code_review_covers_every_path_and_queue_tree(self):
+        api = GitHub()
+        api.files = [{'filename': 'docs/operator.md', 'status': 'modified'}]
+        entry = {'path': 'docs/operator.md', 'type': 'blob', 'mode': '100644', 'sha': 'd' * 40}
+        api.head_tree = api.queue_tree = {'truncated': False, 'tree': [entry]}
+        with mock.patch('code_review.approval') as approve:
+            result = mod.check_pr(REPO, 7, BOT, MERGE, api, protected_code_review=True)
+            self.assertEqual(result['status'], 'authorized')
+            self.assertEqual(approve.call_count, 2)
+            approve.assert_called_with(api, REPO, api.pr, HEAD, allow_self_review=True)
+            api.queue_tree = {'truncated': False, 'tree': [dict(entry, sha='f' * 40)]}
+            with self.assertRaisesRegex(mod.authority.AuthorityError, 'Merge-group changes differ'):
+                mod.check_pr(REPO, 7, BOT, MERGE, api, protected_code_review=True)
+
+    def test_release_request_requires_scoped_decider_and_independent_native_review(self):
+        api = GitHub()
+        release = {'filename': '.github/release-request.json', 'status': 'modified'}
+        api.files = [release]
+        api.pr['user'] = {'login': mod.DECIDER_LOGIN, 'id': mod.DECIDER_USER_ID, 'type': 'Bot'}
+        api.pr['head']['ref'] = 'automation/release-release'
+        with mock.patch('code_review.approval') as approve:
+            mod.check_pr(REPO, 7, BOT, github=api, protected_code_review=True)
+            approve.assert_called_once_with(api, REPO, api.pr, HEAD, allow_self_review=False)
+            for bad_files in ([dict(release, filename='docs/request.json', previous_filename=release['filename'])],
+                              [release, {'filename': 'docs/operator.md', 'status': 'modified'}]):
+                with self.subTest(files=bad_files), self.assertRaisesRegex(mod.authority.AuthorityError, 'single-file'):
+                    api.files = bad_files
+                    api.pr['changed_files'] = len(bad_files)
+                    mod.check_pr(REPO, 7, BOT, github=api, protected_code_review=True)
+            api.files, api.pr['changed_files'] = [release], 1
+            api.pr['user']['id'] += 1
+            with self.assertRaisesRegex(mod.authority.AuthorityError, 'single-file'):
+                mod.check_pr(REPO, 7, BOT, github=api, protected_code_review=True)
+            api.files = [dict(release, status='removed')]
+            mod.check_pr(REPO, 7, BOT, github=api, protected_code_review=True)
+            approve.assert_called_with(api, REPO, api.pr, HEAD, allow_self_review=False)
+
+    def test_historical_decision_paths_never_get_self_review(self):
+        api = GitHub()
+        with mock.patch('code_review.approval') as approve:
+            mod.check_pr(REPO, 7, BOT, github=api, protected_code_review=True)
+            approve.assert_called_once_with(api, REPO, api.pr, HEAD, allow_self_review=False)
+        self.packet_validator.assert_not_called()
+
     def test_governance_requires_current_exact_human_review(self):
         api = GitHub()
         api.files = [{'filename': '.github/workflows/build.yml', 'status': 'modified'}]

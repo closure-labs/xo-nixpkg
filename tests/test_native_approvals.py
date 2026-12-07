@@ -72,6 +72,36 @@ def redacted_protection_api(endpoint):
     raise AssertionError('Unexpected protection endpoint: ' + endpoint)
 
 
+def scoped_protection_responses():
+    prefix = 'repos/' + native.REPOSITORY
+    main_path = ROOT / '.github/rulesets/sole-review-main.json'
+    writer_path = ROOT / '.github/rulesets/sole-review-release-writers.json'
+    main = json.loads(main_path.read_text())
+    writer = json.loads(writer_path.read_text()) | {
+        'id': 23, 'source': native.REPOSITORY, 'source_type': 'Repository',
+    }
+
+    def effective(ruleset, ruleset_id):
+        return [dict(rule, ruleset_id=ruleset_id, ruleset_source=native.REPOSITORY,
+                     ruleset_source_type='Repository') for rule in deepcopy(ruleset['rules'])]
+
+    return {
+        prefix + '/rules/branches/main': effective(main, cfg()['rulesetId']),
+        prefix + '/rules/branches/automation%2Frelease-rolling': effective(writer, writer['id']),
+        prefix + '/rules/branches/automation%2Frelease-release': effective(writer, writer['id']),
+        prefix + '/rulesets/21015412': main,
+        prefix + '/rulesets/23': writer,
+        prefix + '/environments/publication': environment(),
+    }
+
+
+def writer_bypass_proof():
+    return {'data': {'repository': {'nameWithOwner': native.REPOSITORY,
+            'ruleset': {'databaseId': 23, 'enforcement': 'ACTIVE', 'bypassActors': {
+                'totalCount': 1, 'nodes': [{'bypassMode': 'ALWAYS', 'actor': {
+                    '__typename': 'App', 'databaseId': native.DECIDER_APP_ID}}]}}}}}
+
+
 class NativeProtection(unittest.TestCase):
     def test_read_only_rest_redaction_requires_explicit_graphql_zero(self):
         reader = Mock(return_value=bypass_proof())
@@ -184,6 +214,121 @@ class NativeProtection(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Unexpected'):
                 native.protection_api('repos/' + native.REPOSITORY + '/pulls/1/reviews')
             self.assertEqual(os.environ['GH_TOKEN'], 'metadata')
+
+
+class ScopedReleaseProtection(unittest.TestCase):
+    def setUp(self):
+        self.prefix = 'repos/' + native.REPOSITORY
+        self.responses = scoped_protection_responses()
+        self.main = self.responses[self.prefix + '/rules/branches/main']
+        self.writer = self.responses[self.prefix + '/rulesets/23']
+
+    def test_current_native_mode_does_not_require_writer_proof(self):
+        reader = Mock(side_effect=AssertionError('Strict native review does not need writer proof'))
+        self.assertFalse(native.validate_rules(cfg(), rules()))
+        self.assertEqual(native.protections(cfg(), redacted_protection_api, graphql=bypass_proof,
+                                           writer_graphql=reader), 12)
+        reader.assert_not_called()
+
+    def test_proposed_scoped_mode_requires_two_effective_writer_branches(self):
+        api = Mock(side_effect=self.responses.__getitem__)
+        self.assertTrue(native.validate_rules(cfg(), self.main))
+        self.assertEqual(native.protections(cfg(), api), 12)
+        self.assertEqual([call.args[0] for call in api.call_args_list], [
+            self.prefix + '/rules/branches/main', self.prefix + '/rulesets/21015412',
+            self.prefix + '/rules/branches/automation%2Frelease-rolling',
+            self.prefix + '/rules/branches/automation%2Frelease-release',
+            self.prefix + '/rulesets/23', self.prefix + '/environments/publication',
+        ])
+
+    def test_scoped_mode_rejects_incomplete_or_wrong_main_protections(self):
+        replacements = [
+            (2, 'dismiss_stale_reviews_on_push', False), (2, 'require_extra_approval_for_unattributed_changes', False),
+            (2, 'required_review_thread_resolution', False), (2, 'required_approving_review_count', False),
+            (2, 'require_code_owner_review', True), (2, 'require_last_push_approval', True),
+            (2, 'required_reviewers', []), (4, 'grouping_strategy', 'HEADGREEN'),
+            (4, 'merge_method', 'SQUASH'), (4, 'check_response_timeout_minutes', 180),
+        ]
+        for index, key, value in replacements:
+            observed = deepcopy(self.main)
+            observed[index]['parameters'][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                native.validate_rules(cfg(), observed)
+
+        for key, value in [('file_patterns', ['.github/**']), ('file_patterns', ['.github/release-request.json', '!**']),
+                           ('reviewer', {'id': 20196828, 'type': 'Team'}), ('minimum_approvals', 0),
+                           ('minimum_approvals', True)]:
+            observed = deepcopy(self.main)
+            observed[2]['parameters']['required_reviewers'][0][key] = value
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, 'scoped release review'):
+                native.validate_rules(cfg(), observed)
+
+        observed = deepcopy(self.main)
+        observed[3]['parameters']['required_status_checks'][-1]['integration_id'] = 15368
+        with self.assertRaisesRegex(ValueError, 'Decider App check'):
+            native.validate_rules(cfg(), observed)
+
+        self.main[3]['ruleset_id'] = 24
+        with self.assertRaises(ValueError):
+            native.protections(cfg(), self.responses.__getitem__)
+
+    def test_mismatched_writer_scope_or_bypass_fails_closed(self):
+        release = self.prefix + '/rules/branches/automation%2Frelease-release'
+        writer = self.prefix + '/rulesets/23'
+        changes = [
+            (release, []),
+            (release, [dict(rule, ruleset_id=24) for rule in self.responses[release]]),
+            (release, [dict(rule, ruleset_source_type='Organization') for rule in self.responses[release]]),
+            (writer, self.writer | {'id': 24}),
+            (writer, self.writer | {'enforcement': 'disabled'}),
+            (writer, self.writer | {'conditions': {'ref_name': {'include': ['refs/heads/automation/**'], 'exclude': []}}}),
+            (writer, self.writer | {'bypass_actors': []}),
+            (writer, self.writer | {'bypass_actors': [native.RELEASE_WRITER_BYPASS | {'actor_id': 1}]}),
+            (writer, self.writer | {'bypass_actors': [native.RELEASE_WRITER_BYPASS | {'bypass_mode': 'pull_request'}]}),
+            (writer, self.writer | {'rules': [{'type': 'creation'}, {'type': 'update', 'parameters': {
+                'update_allows_fetch_and_merge': True}}]}),
+        ]
+        reader = Mock(side_effect=AssertionError('No fallback for visible REST data'))
+        for endpoint, value in changes:
+            observed = self.responses | {endpoint: value}
+            with self.subTest(endpoint=endpoint, value=value), self.assertRaises(ValueError):
+                native.protections(cfg(), observed.__getitem__, writer_graphql=reader)
+        reader.assert_not_called()
+
+    def test_redacted_writer_bypass_requires_exact_singleton_graphql_proof(self):
+        del self.writer['bypass_actors']
+        api = self.responses.__getitem__
+        reader = Mock(return_value=writer_bypass_proof())
+        self.assertEqual(native.protections(cfg(), api, writer_graphql=reader), 12)
+        reader.assert_called_once_with(23)
+
+        proof = writer_bypass_proof()
+        root = proof['data']['repository']['ruleset']
+        alternatives = [root | {'databaseId': 24}, root | {'enforcement': 'DISABLED'},
+                        root | {'bypassActors': {'totalCount': 1}}, root | {'bypassActors': {'totalCount': 2}},
+                        root | {'bypassActors': {'totalCount': 1, 'nodes': [{'bypassMode': 'ALWAYS', 'actor': None}]}},
+                        root | {'bypassActors': {'totalCount': 1, 'nodes': [{'bypassMode': 'PULL_REQUEST', 'actor': {
+                            '__typename': 'App', 'databaseId': 5384448}}]}}]
+        for ruleset in alternatives:
+            invalid = {'data': {'repository': {'nameWithOwner': native.REPOSITORY, 'ruleset': ruleset}}}
+            with self.subTest(ruleset=ruleset), self.assertRaises(ValueError):
+                native.protections(cfg(), api, writer_graphql=lambda _: invalid)
+
+    def test_writer_reads_use_the_exact_same_repository_and_graphql_variables(self):
+        with patch.object(native.subprocess, 'run') as execute:
+            execute.return_value.stdout = json.dumps(writer_bypass_proof())
+            self.assertEqual(native.protection_writer_graphql(23, token='fixture-observer'), writer_bypass_proof())
+            self.assertEqual(execute.call_args.kwargs['env']['GH_TOKEN'], 'fixture-observer')
+            self.assertEqual(json.loads(execute.call_args.kwargs['input']), {
+                'query': native.RELEASE_WRITER_BYPASS_QUERY, 'variables': {'rulesetId': 23},
+            })
+            with self.assertRaisesRegex(ValueError, 'Invalid release writer ruleset'):
+                native.protection_writer_graphql('23', token='fixture-observer')
+        for endpoint in self.responses:
+            self.assertTrue(native.is_protection_endpoint(endpoint))
+        for endpoint in ('repos/closure-labs/other/rulesets/23', self.prefix + '/rulesets/23?extra=true',
+                         self.prefix + '/rules/branches/automation%2Fother'):
+            self.assertFalse(native.is_protection_endpoint(endpoint))
 
 
 class ReleaseRequest(unittest.TestCase):

@@ -28,17 +28,18 @@ def repository_api(endpoint):
 
 def audit_api(endpoint):
     """Keep effective rules on the administration reader, metadata on contents."""
-    if endpoint in ('repos/closure-labs/xo-nixpkg/rules/branches/main',
-                    'repos/closure-labs/xo-nixpkg/rulesets/21015412',
-                    'repos/closure-labs/xo-nixpkg/environments/publication'):
+    if native.is_protection_endpoint(endpoint):
+        require(os.environ.get('GH_TOKEN', '').strip(), 'Read-only native protection observer required')
         return authority.github_api(endpoint)
     return repository_api(endpoint)
 
 
 def main():
     cfg = native.policy(Path(native.POLICY), live=True, api=audit_api)
-    native.protections(cfg, audit_api,
-                       graphql=lambda: native.protection_graphql(token=os.environ.get('GH_TOKEN', '')))
+    observer = os.environ.get('GH_TOKEN', '')
+    native.protections(cfg, audit_api, graphql=lambda: native.protection_graphql(token=observer),
+                       writer_graphql=lambda ruleset_id: native.protection_writer_graphql(
+                           ruleset_id, token=observer))
     print(json.dumps({'schema': 1, 'status': 'verified', 'publicationEnabled': cfg['enabled']}))
 
 

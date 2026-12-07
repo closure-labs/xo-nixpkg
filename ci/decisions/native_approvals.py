@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from urllib.parse import quote
 
 import common
 import decision_authority as github
@@ -14,6 +15,12 @@ REPOSITORY = 'closure-labs/xo-nixpkg'
 POLICY = 'ci/publication-policy.json'
 CHECKS = {'CI gate', 'Analyze (actions)', 'Analyze (python)',
           'Analyze (javascript-typescript)', 'Repository security audit'}
+DECIDER_APP_ID = 5384448
+DECIDER_CHECK = 'Maintainer decision authority'
+RELEASE_REVIEWER = {'type': 'Team', 'id': 20196962}
+RELEASE_WRITER_BRANCHES = ('automation/release-rolling', 'automation/release-release')
+RELEASE_WRITER_RULES = {'creation', 'update'}
+RELEASE_WRITER_BYPASS = {'actor_type': 'Integration', 'actor_id': DECIDER_APP_ID, 'bypass_mode': 'always'}
 CODEQL_RULE = {'type': 'code_scanning', 'parameters': {'code_scanning_tools': [
     {'tool': 'CodeQL', 'alerts_threshold': 'errors', 'security_alerts_threshold': 'high_or_higher'}]}}
 RULESET_BYPASS_QUERY = '''query NativeRulesetBypassCount {
@@ -21,6 +28,16 @@ RULESET_BYPASS_QUERY = '''query NativeRulesetBypassCount {
     nameWithOwner
     ruleset(databaseId: 21015412) {
       databaseId enforcement bypassActors(first: 1) { totalCount }
+    }
+  }
+}'''
+RELEASE_WRITER_BYPASS_QUERY = '''query ReleaseWriterRuleset($rulesetId: Int!) {
+  repository(owner: "closure-labs", name: "xo-nixpkg") {
+    nameWithOwner
+    ruleset(databaseId: $rulesetId) {
+      databaseId enforcement bypassActors(first: 2) {
+        totalCount nodes { bypassMode actor { __typename ... on App { databaseId } } }
+      }
     }
   }
 }'''
@@ -103,23 +120,28 @@ def published_request(cfg, run_id, attempt, api=None):
 
 
 def validate_rules(cfg, rules):
+    """Validate effective main rules and report if scoped review needs writer proof."""
     common.require(isinstance(rules, list), 'Effective native rules are unavailable')
     kinds = {r.get('type') for r in rules}
     common.require({'deletion', 'non_fast_forward', 'pull_request', 'merge_queue', 'required_status_checks'} <= kinds,
                    'Effective native main protections are incomplete')
     pull_rules = [r.get('parameters', {}) for r in rules if r.get('type') == 'pull_request']
-    common.require(any(type(p.get('required_approving_review_count')) is int
-                       and p['required_approving_review_count'] >= 1
-                       and p.get('dismiss_stale_reviews_on_push') is True
-                       and p.get('require_code_owner_review') is True
-                       and p.get('require_last_push_approval') is True
-                       and p.get('require_extra_approval_for_unattributed_changes') is True
-                       and p.get('required_review_thread_resolution') is True for p in pull_rules),
-                   'Native PR reviews, stale dismissal and CODEOWNERS must be enforced')
-    checks = {c.get('context') for r in rules if r.get('type') == 'required_status_checks'
-              for c in r.get('parameters', {}).get('required_status_checks', [])
-              if c.get('integration_id') == 15368}
-    common.require(CHECKS <= checks, 'Required native Actions checks must retain their integration identity')
+    native_reviews = any(type(p.get('required_approving_review_count')) is int
+                         and p['required_approving_review_count'] >= 1
+                         and p.get('dismiss_stale_reviews_on_push') is True
+                         and p.get('require_code_owner_review') is True
+                         and p.get('require_last_push_approval') is True
+                         and p.get('require_extra_approval_for_unattributed_changes') is True
+                         and p.get('required_review_thread_resolution') is True for p in pull_rules)
+    checks = [c for r in rules if r.get('type') == 'required_status_checks'
+              for c in r.get('parameters', {}).get('required_status_checks', [])]
+    if not native_reviews:
+        common.require(len(pull_rules) == 1 and scoped_release_review(cfg, pull_rules[0])
+                       and any(c.get('context') == DECIDER_CHECK and c.get('integration_id') == DECIDER_APP_ID
+                               for c in checks),
+                       'Native PR reviews must enforce CODEOWNERS or scoped release review with the Decider App check')
+    common.require(CHECKS <= {c.get('context') for c in checks if c.get('integration_id') == 15368},
+                   'Required native Actions checks must retain their integration identity')
     scanners = [tool for rule in rules if rule.get('type') == 'code_scanning'
                 for tool in rule.get('parameters', {}).get('code_scanning_tools', [])]
     common.require(any(tool.get('tool') == 'CodeQL'
@@ -131,6 +153,26 @@ def validate_rules(cfg, rules):
     common.require(any(type(p.get('check_response_timeout_minutes')) is int
                        and p['check_response_timeout_minutes'] >= cfg['minimumQueueTimeoutMinutes'] for p in queues),
                    'Merge queue response timeout is shorter than the bounded CI lifecycle')
+    if not native_reviews:
+        common.require(any(p.get('grouping_strategy') == 'ALLGREEN' and p.get('merge_method') == 'MERGE'
+                           and type(p.get('max_entries_to_merge')) is int and p['max_entries_to_merge'] == 1
+                           and type(p.get('check_response_timeout_minutes')) is int
+                           and p['check_response_timeout_minutes'] >= cfg['minimumQueueTimeoutMinutes']
+                           for p in queues), 'Scoped release review requires the protected ALLGREEN merge queue')
+    return not native_reviews
+
+
+def scoped_release_review(cfg, rule):
+    reviewers = rule.get('required_reviewers')
+    return (type(rule.get('required_approving_review_count')) is int and rule['required_approving_review_count'] == 0
+            and rule.get('dismiss_stale_reviews_on_push') is True
+            and rule.get('require_code_owner_review') is False and rule.get('require_last_push_approval') is False
+            and rule.get('require_extra_approval_for_unattributed_changes') is True
+            and rule.get('required_review_thread_resolution') is True and isinstance(reviewers, list)
+            and any(isinstance(entry, dict) and entry.get('file_patterns') == [cfg['releaseRequestPath']]
+                    and type(entry.get('minimum_approvals')) is int and entry['minimum_approvals'] >= 1
+                    and entry.get('reviewer') == RELEASE_REVIEWER and type(entry['reviewer']['id']) is int
+                    for entry in reviewers))
 
 
 def validate_environment(cfg, environment):
@@ -146,15 +188,7 @@ def validate_environment(cfg, environment):
     return environment['id']
 
 
-def validate_ruleset(cfg, ruleset, graphql):
-    common.require(isinstance(ruleset, dict) and ruleset.get('enforcement') == 'active',
-                   'Native main ruleset must remain active without bypass actors')
-    if 'bypass_actors' in ruleset:
-        common.require(ruleset['bypass_actors'] == [], 'Native main ruleset must remain active without bypass actors')
-        return
-    # REST omits bypass_actors for read-only observers. Missing is not empty:
-    # require an explicit GraphQL count using the same observer permissions.
-    proof = graphql()
+def graphql_ruleset(cfg, ruleset_id, proof):
     common.require(isinstance(proof, dict) and proof.get('errors') in (None, []),
                    'Ruleset bypass visibility is unavailable')
     data = proof.get('data')
@@ -163,40 +197,132 @@ def validate_ruleset(cfg, ruleset, graphql):
     repository = data['repository']
     ruleset = repository.get('ruleset')
     common.require(repository.get('nameWithOwner') == cfg['repository'] and isinstance(ruleset, dict)
-                   and type(ruleset.get('databaseId')) is int and ruleset['databaseId'] == cfg['rulesetId']
+                   and type(ruleset.get('databaseId')) is int and ruleset['databaseId'] == ruleset_id
                    and ruleset.get('enforcement') == 'ACTIVE', 'Native ruleset GraphQL identity is invalid')
     actors = ruleset.get('bypassActors')
     common.require(isinstance(actors, dict) and type(actors.get('totalCount')) is int,
                    'Ruleset bypass visibility is unavailable')
+    return actors
+
+
+def validate_ruleset(cfg, ruleset, graphql):
+    common.require(isinstance(ruleset, dict) and ruleset.get('enforcement') == 'active',
+                   'Native main ruleset must remain active without bypass actors')
+    if 'bypass_actors' in ruleset:
+        common.require(ruleset['bypass_actors'] == [], 'Native main ruleset must remain active without bypass actors')
+        return
+    # REST omits bypass_actors for read-only observers. Missing is not empty.
+    actors = graphql_ruleset(cfg, cfg['rulesetId'], graphql())
     common.require(actors['totalCount'] == 0, 'Native main ruleset must remain active without bypass actors')
 
 
-def protections(cfg, api=None, *, graphql=None):
+def ruleset_source(rule, repository):
+    return (isinstance(rule, dict) and rule.get('ruleset_source_type') == 'Repository'
+            and rule.get('ruleset_source') == repository)
+
+
+def restricts_writer_updates(rules):
+    if not isinstance(rules, list) or not all(isinstance(rule, dict) for rule in rules):
+        return False
+    restricted = [rule for rule in rules if rule.get('type') in RELEASE_WRITER_RULES]
+    if len(restricted) != len(RELEASE_WRITER_RULES) or {rule['type'] for rule in restricted} != RELEASE_WRITER_RULES:
+        return False
+    update = next(rule for rule in restricted if rule['type'] == 'update')
+    parameters = update.get('parameters')
+    return (isinstance(parameters, dict) and set(parameters) == {'update_allows_fetch_and_merge'}
+            and parameters['update_allows_fetch_and_merge'] is False)
+
+
+def validate_release_writers(cfg, api, graphql):
+    prefix = 'repos/' + cfg['repository']
+    ids = set()
+    for branch in RELEASE_WRITER_BRANCHES:
+        rules = api(prefix + '/rules/branches/' + quote(branch, safe=''))
+        common.require(restricts_writer_updates(rules),
+                       'Release writer branches must restrict creation and all updates')
+        for rule in (rule for rule in rules if rule.get('type') in RELEASE_WRITER_RULES):
+            ruleset_id = rule.get('ruleset_id')
+            common.require(ruleset_source(rule, cfg['repository']) and type(ruleset_id) is int
+                           and ruleset_id > 0 and ruleset_id != cfg['rulesetId'],
+                           'Release writer rules must originate in a separate repository ruleset')
+            ids.add(ruleset_id)
+    common.require(len(ids) == 1, 'Both release writer branches require the same ruleset')
+    ruleset_id = ids.pop()
+    ruleset = api(prefix + '/rulesets/' + str(ruleset_id))
+    expected_refs = {f'refs/heads/{branch}' for branch in RELEASE_WRITER_BRANCHES}
+    common.require(isinstance(ruleset, dict) and type(ruleset.get('id')) is int
+                   and ruleset['id'] == ruleset_id and ruleset.get('target') == 'branch'
+                   and ruleset.get('source_type') == 'Repository' and ruleset.get('source') == cfg['repository']
+                   and ruleset.get('enforcement') == 'active', 'Release writer ruleset identity is invalid')
+    conditions = ruleset.get('conditions')
+    refs = conditions.get('ref_name') if isinstance(conditions, dict) else None
+    common.require(isinstance(refs, dict) and isinstance(refs.get('include'), list)
+                   and len(refs['include']) == len(expected_refs)
+                   and all(isinstance(ref, str) for ref in refs['include'])
+                   and set(refs['include']) == expected_refs and refs.get('exclude') == [],
+                   'Release writer ruleset must target only the two exact release writer branches')
+    common.require(restricts_writer_updates(ruleset.get('rules'))
+                   and len(ruleset['rules']) == len(RELEASE_WRITER_RULES),
+                   'Release writer ruleset must restrict only creation and all updates')
+    if 'bypass_actors' in ruleset:
+        actors = ruleset['bypass_actors']
+        common.require(actors == [RELEASE_WRITER_BYPASS] and type(actors[0]['actor_id']) is int,
+                       'Only the Decider App may bypass release writer restrictions')
+        return
+    actors = graphql_ruleset(cfg, ruleset_id, graphql(ruleset_id))
+    nodes = actors.get('nodes')
+    common.require(actors['totalCount'] == 1 and nodes == [
+        {'bypassMode': 'ALWAYS', 'actor': {'__typename': 'App', 'databaseId': DECIDER_APP_ID}}]
+        and type(nodes[0]['actor']['databaseId']) is int, 'Only the Decider App may bypass release writer restrictions')
+
+
+def protections(cfg, api=None, *, graphql=None, writer_graphql=None):
     api = api or protection_api
     prefix = 'repos/' + cfg['repository']
-    validate_rules(cfg, api(prefix + '/rules/branches/main'))
+    rules = api(prefix + '/rules/branches/main')
+    scoped_review = validate_rules(cfg, rules)
     ruleset = api(prefix + '/rulesets/' + str(cfg['rulesetId']))
     validate_ruleset(cfg, ruleset, graphql or protection_graphql)
+    if scoped_review:
+        pinned = [rule for rule in rules if ruleset_source(rule, cfg['repository'])
+                  and type(rule.get('ruleset_id')) is int and rule['ruleset_id'] == cfg['rulesetId']]
+        common.require(validate_rules(cfg, pinned), 'Scoped release review requires the pinned native main ruleset')
+        validate_release_writers(cfg, api, writer_graphql or protection_writer_graphql)
     return validate_environment(cfg, api(prefix + '/environments/' + cfg['environment']))
 
 
-def protection_graphql(*, token=None):
-    """One pinned read query; POST does not require any write permission."""
+def protection_graphql_query(query, token):
     if token is None:
         token = os.environ.get('NATIVE_SECRET_OBSERVER_TOKEN')
     common.require(isinstance(token, str) and token.strip(), 'Read-only native protection observer required')
     response = subprocess.run(['gh', 'api', '--method', 'POST', 'graphql', '--input', '-'],
-                              input=json.dumps({'query': RULESET_BYPASS_QUERY}),
+                              input=json.dumps(query),
                               check=True, capture_output=True, text=True, timeout=30,
                               env=dict(os.environ, GH_TOKEN=token))
     return json.loads(response.stdout)
 
 
+def protection_graphql(*, token=None):
+    """Read the pinned main ruleset's bypass count using the configured observer."""
+    return protection_graphql_query({'query': RULESET_BYPASS_QUERY}, token)
+
+
+def protection_writer_graphql(ruleset_id, *, token=None):
+    common.require(type(ruleset_id) is int and ruleset_id > 0, 'Invalid release writer ruleset identity')
+    return protection_graphql_query({'query': RELEASE_WRITER_BYPASS_QUERY,
+                                     'variables': {'rulesetId': ruleset_id}}, token)
+
+
+def is_protection_endpoint(endpoint):
+    prefix = 'repos/' + REPOSITORY
+    branches = (*RELEASE_WRITER_BRANCHES, 'main')
+    return (endpoint in {prefix + '/rules/branches/' + quote(branch, safe='') for branch in branches}
+            or endpoint == prefix + '/environments/publication'
+            or re.fullmatch(re.escape(prefix) + r'/rulesets/[1-9][0-9]*', endpoint) is not None)
+
+
 def protection_api(endpoint):
-    common.require(endpoint in ('repos/' + REPOSITORY + '/rules/branches/main',
-                                'repos/' + REPOSITORY + '/rulesets/21015412',
-                                'repos/' + REPOSITORY + '/environments/publication'),
-                   'Unexpected native protection endpoint')
+    common.require(is_protection_endpoint(endpoint), 'Unexpected native protection endpoint')
     token = os.environ.get('NATIVE_SECRET_OBSERVER_TOKEN')
     common.require(isinstance(token, str) and token.strip(), 'Read-only native protection observer required')
     value = subprocess.run(['gh', 'api', '--method', 'GET', endpoint], check=True, capture_output=True,
