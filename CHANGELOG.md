@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.10.6] - 2026-12-07
+
 ### Added
 
 - Allow XO appliance builders to select generation-owned configuration and
