@@ -64,6 +64,22 @@ nix eval --raw .#lib.projectVersion
 nix eval --raw .#xen-orchestra-ce.version
 ```
 
+## Generation-owned XO configuration
+
+Appliance builders can launch `xo-server --nix-generation-config=ABSOLUTE_FILE`
+to use the packaged defaults and one Nix store configuration. The package
+advertises this contract as `nixGenerationConfigVersion = 1`. The JSON file
+contains `version: 1`, a `config` object with XO settings, and an optional
+`sessionSecretFile` naming a private runtime file outside the Nix store. The
+`config` object takes precedence over vendor defaults and replaces arrays.
+
+This mode loads packaged plugins and holds the configuration for the lifetime
+of the service. Restart XO to use another generation. XO can still generate
+and reuse its session secret in its normal writable `config.z-auto.json` state
+file. With `sessionSecretFile`, XO uses the operator-managed secret from that
+file. Keep secret contents outside the Nix store. Launching without the flag
+continues to use XO's usual config and plugin discovery.
+
 ## Xen Orchestra channels
 
 Each xo-nixpkg revision provides three channel outputs:

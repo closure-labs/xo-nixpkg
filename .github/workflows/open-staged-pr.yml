@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Open a Decider PR from staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage_branch:
+        description: Same-repository branch under codex/staging/
+        required: true
+        type: string
+      stage_sha:
+        description: Full commit SHA currently at the staging branch tip
+        required: true
+        type: string
+      title:
+        description: Pull request title
+        required: true
+        type: string
+      body:
+        description: Pull request description
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: xo-open-staged-pr-${{ inputs.stage_sha }}
+  cancel-in-progress: false
+
+jobs:
+  open:
+    if: >-
+      github.repository == 'closure-labs/xo-nixpkg' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.workflow_ref == 'closure-labs/xo-nixpkg/.github/workflows/open-staged-pr.yml@refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      XO_PR_BASE_SHA: ${{ github.workflow_sha }}
+    steps:
+      - name: Checkout the protected workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - name: Validate immutable staging metadata
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XO_PR_STAGE_BRANCH: ${{ inputs.stage_branch }}
+          XO_PR_STAGE_SHA: ${{ inputs.stage_sha }}
+          XO_PR_TITLE: ${{ inputs.title }}
+          XO_PR_BODY: ${{ inputs.body }}
+        run: |
+          existing_pr=$(python3 ci/open-staged-pr.py validate)
+          printf 'url=%s\n' "$existing_pr" >> "$GITHUB_OUTPUT"
+
+      - name: Mint a repository-scoped Decider writer
+        if: steps.stage.outputs.url == ''
+        id: decider
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DECIDER_CLIENT }}
+          private-key: ${{ secrets.DECIDER_KEY }}
+          owner: closure-labs
+          repositories: xo-nixpkg
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open and verify the Decider pull request
+        if: steps.stage.outputs.url == ''
+        id: opened
+        env:
+          GH_TOKEN: ${{ steps.decider.outputs.token }}
+        run: |
+          pr_url=$(python3 ci/open-staged-pr.py publish)
+          printf 'url=%s\n' "$pr_url" >> "$GITHUB_OUTPUT"
+
+      - name: Report the verified Decider pull request
+        env:
+          PR_URL: ${{ steps.stage.outputs.url || steps.opened.outputs.url }}
+        run: printf '[Decider pull request](%s)\n' "$PR_URL" >> "$GITHUB_STEP_SUMMARY"

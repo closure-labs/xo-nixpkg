@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Allow XO appliance builders to select generation-owned configuration and
+  packaged plugins through `xo-server --nix-generation-config=ABSOLUTE_FILE`.
+
 ### Changed
 
 - Source the FUSE 3 `libvhdi` package from a pinned Closure Labs standalone

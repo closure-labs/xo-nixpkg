@@ -252,6 +252,13 @@
       "publication": []
     },
     {
+      "pattern": "^(?:\\.github/workflows/open-staged-pr\\.yml|ci/open-staged-pr\\.py|tests/test_open_staged_pr\\.py)$",
+      "validation": [
+        "repository-policy"
+      ],
+      "publication": []
+    },
+    {
       "pattern": "^(?:ci/security-fixtures\\.sh|nix/security-fixtures\\.nix|tests/test_(?:preflight|history_scan|audit_freshness|scanner_fixtures|scanner_evidence|fuse_compat)\\.py)$",
       "validation": [
         "repository-policy"
