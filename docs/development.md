@@ -377,6 +377,41 @@ and live policy checks. Release approval binds the complete immutable product
 identity independently of security acceptance. Runtime credentials never enter
 Nix evaluation or derivations. The cache name, URL and key remain flake data.
 
+### Open a Decider PR from Codex Cloud
+
+After **Open a Decider PR from staging** reaches protected `main`, push the
+candidate to a same-repository branch under `codex/staging/` and dispatch the
+workflow on `main` with its full tip SHA. Use lowercase letters, digits and
+hyphens for the staging name. Rebase onto current `main` if protected workflow
+definitions have changed since the candidate branched.
+
+```bash
+stage_branch=codex/staging/example-change
+stage_sha=$(git rev-parse HEAD)
+git push origin "HEAD:refs/heads/$stage_branch"
+gh workflow run open-staged-pr.yml --repo closure-labs/xo-nixpkg --ref main \
+  --raw-field "stage_branch=$stage_branch" \
+  --raw-field "stage_sha=$stage_sha" \
+  --raw-field 'title=Summarize the proposed change'
+```
+
+Use `--field body=@pr-body.md` to include a description. The run summary links
+to the verified `cl-decider[bot]` pull request. A retry with the same SHA returns
+the existing PR, including after it closes or merges. A different SHA produces
+a different bot branch. Code-owner review, required checks and merge-queue
+admission apply as usual.
+
+Scope the Cloud credential to this repository with Contents write to push and
+Actions write to dispatch. Actions write applies across the repository. Keep
+Workflows write and the Decider private key out of Cloud. The workflow reads
+the staged Git objects through the GitHub API and checks the exact branch tip
+and the workflow tree throughout the proposed history. Proposals that change
+workflow files or introduce more than 100 commits require workstation handling.
+Actions uses `DECIDER_CLIENT` and `DECIDER_KEY` to mint a short-lived XO-only
+Contents and Pull requests writer after validation. The workstation bootstrap
+uses a separate installation token with Contents, Pull requests and Workflows
+write access. [Manual dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
 ## Security inventory review
 
 Run `nix run .#security-scan -- latest` to review one immutable channel. `stable`
