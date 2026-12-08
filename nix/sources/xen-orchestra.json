@@ -21,8 +21,8 @@
       "fallbackToLatest": true
     },
     "rolling": {
-      "version": "unstable-2026-12-07",
-      "rev": "619183d850973f6cd632ab7d1299ab22a8329aea",
+      "version": "unstable-2026-12-08",
+      "rev": "ac719cd5302b3fab0c5407a2a485cda745701c9e",
       "yarnHash": "sha256-YSZL9uHQdvJWr22KUfcQ4ODLEQJOYGS+1L/RQYMjetQ=",
       "docsYarnHash": "sha256-zQ3eC8lmtMGptrQfX+kSHkTx3qs+spafpmp2x4UW9L4="
     }
