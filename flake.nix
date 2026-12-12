@@ -29,7 +29,7 @@ rec {
       flake = false;
     };
     xo-rolling = {
-      url = "github:vatesfr/xen-orchestra/ac719cd5302b3fab0c5407a2a485cda745701c9e";
+      url = "github:vatesfr/xen-orchestra/aac1ac464ae83087cb194b7ccea06b00110c45c9";
       flake = false;
     };
   };
