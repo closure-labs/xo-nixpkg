@@ -63,17 +63,17 @@
     "xo-latest": {
       "flake": false,
       "locked": {
-        "lastModified": 1796054465,
-        "narHash": "sha256-CYcr8FkqVL0JHgb7AQC+OPusYRAnPWaugAo6nMyr2sk=",
+        "lastModified": 1797526390,
+        "narHash": "sha256-iEyvcg00XbS60nPM6fxcbFVaQmetWLVXGcnis/Xiqtg=",
         "owner": "vatesfr",
         "repo": "xen-orchestra",
-        "rev": "ed86fbec1730ed7a1668e695f9649f117b6aa9e0",
+        "rev": "c694c3687f0d787e740239178a770eeb8ba351cc",
         "type": "github"
       },
       "original": {
         "owner": "vatesfr",
         "repo": "xen-orchestra",
-        "rev": "ed86fbec1730ed7a1668e695f9649f117b6aa9e0",
+        "rev": "c694c3687f0d787e740239178a770eeb8ba351cc",
         "type": "github"
       }
     },
@@ -97,17 +97,17 @@
     "xo-stable": {
       "flake": false,
       "locked": {
-        "lastModified": 1796054465,
-        "narHash": "sha256-CYcr8FkqVL0JHgb7AQC+OPusYRAnPWaugAo6nMyr2sk=",
+        "lastModified": 1796109761,
+        "narHash": "sha256-344ApNaoRdJLzeZ21rBMiHJuhXVomQhAoVnyqsTZRMI=",
         "owner": "vatesfr",
         "repo": "xen-orchestra",
-        "rev": "ed86fbec1730ed7a1668e695f9649f117b6aa9e0",
+        "rev": "77b00ff8710d7d8d50272398575020de786813cb",
         "type": "github"
       },
       "original": {
         "owner": "vatesfr",
         "repo": "xen-orchestra",
-        "rev": "ed86fbec1730ed7a1668e695f9649f117b6aa9e0",
+        "rev": "77b00ff8710d7d8d50272398575020de786813cb",
         "type": "github"
       }
     }
