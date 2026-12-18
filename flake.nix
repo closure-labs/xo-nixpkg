@@ -21,11 +21,11 @@ rec {
       flake = false;
     };
     xo-latest = {
-      url = "github:vatesfr/xen-orchestra/ed86fbec1730ed7a1668e695f9649f117b6aa9e0";
+      url = "github:vatesfr/xen-orchestra/c694c3687f0d787e740239178a770eeb8ba351cc";
       flake = false;
     };
     xo-stable = {
-      url = "github:vatesfr/xen-orchestra/ed86fbec1730ed7a1668e695f9649f117b6aa9e0";
+      url = "github:vatesfr/xen-orchestra/77b00ff8710d7d8d50272398575020de786813cb";
       flake = false;
     };
     xo-rolling = {

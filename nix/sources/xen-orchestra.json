@@ -8,17 +8,16 @@
   ],
   "channels": {
     "latest": {
-      "version": "6.11.0",
-      "rev": "ed86fbec1730ed7a1668e695f9649f117b6aa9e0",
+      "version": "6.12.0",
+      "rev": "c694c3687f0d787e740239178a770eeb8ba351cc",
       "yarnHash": "sha256-YSZL9uHQdvJWr22KUfcQ4ODLEQJOYGS+1L/RQYMjetQ=",
       "docsYarnHash": "sha256-zQ3eC8lmtMGptrQfX+kSHkTx3qs+spafpmp2x4UW9L4="
     },
     "stable": {
       "version": "6.11.0",
-      "rev": "ed86fbec1730ed7a1668e695f9649f117b6aa9e0",
+      "rev": "77b00ff8710d7d8d50272398575020de786813cb",
       "yarnHash": "sha256-YSZL9uHQdvJWr22KUfcQ4ODLEQJOYGS+1L/RQYMjetQ=",
-      "docsYarnHash": "sha256-zQ3eC8lmtMGptrQfX+kSHkTx3qs+spafpmp2x4UW9L4=",
-      "fallbackToLatest": true
+      "docsYarnHash": "sha256-zQ3eC8lmtMGptrQfX+kSHkTx3qs+spafpmp2x4UW9L4="
     },
     "rolling": {
       "version": "unstable-2026-12-16",
