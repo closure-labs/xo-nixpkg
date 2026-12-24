@@ -5,6 +5,7 @@ import json
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,6 +22,74 @@ normalize = module('security-normalize')
 
 
 class InventoryTests(unittest.TestCase):
+    def test_nested_packages_keep_exact_file_ownership_and_native_coverage(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            workspace = root / 'packages/service'
+            dependency = workspace / 'node_modules/@scope/client'
+            nested = dependency / 'node_modules/binding'
+            expected = {}
+            for folder, name in [(workspace, 'service'), (dependency, '@scope/client'), (nested, 'binding')]:
+                folder.mkdir(parents=True)
+                manifest = folder / 'package.json'
+                manifest.write_text(json.dumps({'name': name, 'version': '1'}))
+                expected[name] = [manifest]
+            for name in ['.hidden/index.js', 'assets.json', 'assets/.config', 'node_modules-extra/readme']:
+                path = workspace / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(b'\x7fEL')
+                expected['service'].append(path)
+            binary = nested / '.executable'
+            binary.write_bytes(b'\x7fELFpayload')
+            alias = nested / 'other.js'
+            alias.hardlink_to(binary)
+            expected['binding'].extend([binary, alias])
+            (workspace / 'symlink').symlink_to(binary)
+            (workspace / 'missing').symlink_to(root / 'absent')
+            (workspace / 'cycle').symlink_to(workspace, target_is_directory=True)
+            linked = workspace / 'node_modules/linked'
+            linked.mkdir()
+            (linked / 'package.json').symlink_to(dependency / 'package.json')
+            (linked / 'binary').symlink_to(binary)
+
+            components = inventory.npm_components(root)
+            self.assertEqual([item['name'] for item in components], ['binding', '@scope/client', 'service'])
+            for item in components:
+                paths = [p['value'] for p in item['properties'] if p['name'] == 'xo-nixpkg:installedPath']
+                self.assertEqual(paths, [str(p) for p in sorted(expected[item['name']])])
+            self.assertEqual(inventory.native_files(root), sorted(map(str, (binary, alias))))
+            self.assertEqual(inventory.native_files(binary), [str(binary)])
+            self.assertEqual(inventory.native_files(workspace / 'symlink'), [])
+
+    def test_inaccessible_subtree_prevents_partial_inventory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package = root / 'node_modules/library'
+            denied = package / '.hidden'
+            denied.mkdir(parents=True)
+            (package / 'package.json').write_text('{"name":"library","version":"1"}')
+            (package / 'binary').write_bytes(b'\x7fELF')
+            scan = inventory.os.scandir
+
+            def fail_nested(path):
+                if Path(path) == denied:
+                    raise PermissionError('unreadable subtree')
+                return scan(path)
+
+            with patch.object(inventory.os, 'scandir', side_effect=fail_nested):
+                for collect in (inventory.npm_components, inventory.native_files):
+                    with self.subTest(collect=collect.__name__), self.assertRaises(PermissionError):
+                        collect(root)
+
+    def test_invalid_manifest_directory_fails_even_among_valid_packages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package = root / 'node_modules/library'
+            (package / 'node_modules/invalid/package.json').mkdir(parents=True)
+            (package / 'package.json').write_text('{"name":"library","version":"1"}')
+            with self.assertRaisesRegex(ValueError, 'invalid installed npm manifest'):
+                inventory.npm_components(root)
+
     def test_installed_npm_and_native_exact_output(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
