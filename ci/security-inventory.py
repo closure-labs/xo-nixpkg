@@ -15,24 +15,40 @@ def command(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def installed_entries(root, *, package=False):
+    """Walk immutable store entries without following child links or hiding scan errors."""
+    pending = [root]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                # Discover nested packages and ELF files globally. A package's own
+                # installed paths stop at its nested dependency boundaries.
+                if entry.is_symlink() or (package and entry.name == 'node_modules'):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+                yield entry
+
+
 def native_files(root):
     result = []
-    paths = [root] if root.is_file() else (Path(d) / f for d, _, files in os.walk(root) for f in files)
+    if root.is_file():
+        paths = () if root.is_symlink() else (str(root),)
+    else:
+        paths = (entry.path for entry in installed_entries(root) if entry.is_file(follow_symlinks=False))
     for path in paths:
-        if path.is_symlink() or not path.is_file():
-            continue
-        with path.open('rb') as handle:
+        # Check every regular file, including extensionless binaries, without
+        # reading a full filesystem block into Python for a four-byte signature.
+        with open(path, 'rb', buffering=4) as handle:
             if handle.read(4) == b'\x7fELF':
-                result.append(str(path))
+                result.append(path)
     return sorted(result)
 
 
 def npm_components(root):
     components = []
-    manifests = sorted(root.rglob('package.json'))
+    manifests = sorted(Path(entry.path) for entry in installed_entries(root) if entry.name == 'package.json')
     for manifest in manifests:
-        if manifest.is_symlink():
-            continue
         relative = manifest.relative_to(root)
         parts = relative.parts
         if 'node_modules' in parts:
@@ -42,6 +58,8 @@ def npm_components(root):
                 continue
         elif not (len(parts) == 3 and parts[0] in {'packages', '@xen-orchestra', '@vates'}):
             continue
+        if not manifest.is_file():
+            raise ValueError(f'invalid installed npm manifest: {manifest}')
         data = json.loads(manifest.read_text())
         name, version = data.get('name'), data.get('version')
         # Fixture/package metadata with no package identity is not installed code.
@@ -54,9 +72,9 @@ def npm_components(root):
                            'purl': purl, 'bom-ref': 'npm:' + str(manifest),
                            'properties': [{'name': 'xo-nixpkg:manifestPath', 'value': str(manifest)},
                                *({'name': 'xo-nixpkg:installedPath', 'value': str(path)}
-                                 for path in sorted(manifest.parent.rglob('*'))
-                                 if path.is_file() and not path.is_symlink()
-                                 and 'node_modules' not in path.relative_to(manifest.parent).parts)]})
+                                 for path in sorted(Path(entry.path)
+                                                    for entry in installed_entries(manifest.parent, package=True)
+                                                    if entry.is_file(follow_symlinks=False)))]})
     if not components:
         raise ValueError('no installed npm packages found')
     return components
