@@ -242,22 +242,34 @@ for path in .gitleaks.toml tests/test_secret_inventory.py nix/repository-checks.
   ' <<<"$fixture_plan" >/dev/null
 done
 
-# These three pure workflow/installer unit fixtures already execute within the
-# mandatory repository-policy preflight. Do not schedule unrelated XO/VM builds.
-for path in tests/test_gate_overhead.py tests/test_controller_wakeups.py tests/test_gitleaks_setup.py; do
+# Discovery always runs in preflight. Group the unit tests into one diff,
+# and check that the installed runtime and Node fixtures keep their owners.
+mkdir -p "$fixture/tests/fixtures/reuse"
+for group in discovery installed generators; do
   parent=$(git -C "$fixture" rev-parse HEAD)
-  mkdir -p "$fixture/tests"
-  printf 'pure workflow fixture\n' >"$fixture/$path"
-  git -C "$fixture" add "$path"
-  git -C "$fixture" commit -qm known-pure-fixture
+  case "$group" in
+    discovery)
+      paths=(tests/test_{gate_overhead,controller_wakeups,gitleaks_setup,dependency_update,workflow_contracts,publication_result}.py
+             tests/fixtures/reuse/ci-pr-export-disabled.yml)
+      targets='[]' ;;
+    installed)
+      paths=(tests/installed-publication-runtime.py)
+      targets='["application-composition"]' ;;
+    generators)
+      paths=(tests/reproducible-generators.cjs tests/isolated-file-restore-patch.mjs)
+      targets='["automation-fixtures"]' ;;
+  esac
+  for path in "${paths[@]}"; do printf 'fixture\n' >"$fixture/$path"; done
+  git -C "$fixture" add "${paths[@]}"
+  git -C "$fixture" commit -qm known-fixtures
   fixture_head=$(git -C "$fixture" rev-parse HEAD)
   jq -n --arg base "$parent" --arg head "$fixture_head" \
     '{pull_request:{base:{sha:$base}},merge_group:{base_sha:$base,head_sha:$head}}' >"$temporary/event.json"
   for event in pull_request merge_group; do
     selected=$(classify "$event" refs/pull/7/merge "$fixture_head")
-    jq -e '
-      [.jobs.validate.plan.targets[].name] == ["repository-policy"] and
-      .jobs.validate.enabled == true and
+    jq -e --argjson targets "$targets" '
+      [.jobs.validate.plan.targets[]?.name] == $targets and
+      .jobs.validate.enabled == ($targets != []) and
       .jobs.publish.plan == null and .jobs.publish.enabled == false and
       .release.enabled == false
     ' <<<"$selected" >/dev/null
@@ -266,7 +278,7 @@ done
 
 # Similar names, unknown paths, and a package change cannot hide behind a unit
 # fixture. Exercise the production classifier on both PR and queue events.
-for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra nix/runtime-node.nix; do
+for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra tests/test-xo-generation-config.mjs nix/runtime-node.nix; do
   parent=$(git -C "$fixture" rev-parse HEAD)
   mkdir -p "$(dirname "$fixture/$path")"
   printf 'changed real or unknown contract\n' >"$fixture/$path"
@@ -279,7 +291,6 @@ for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra n
   for event in pull_request merge_group; do
     selected=$(classify "$event" refs/pull/8/merge "$fixture_head")
     jq -e --arg path "$path" '
-      any(.jobs.validate.plan.targets[]; .name == "repository-policy") and
       any(.jobs.validate.plan.targets[]; .name == "xo-server-service") and
       any(.jobs.validate.plan.targets[]; .name == "xo-fuse-linkage") and
       (if $path == "nix/runtime-node.nix" then
