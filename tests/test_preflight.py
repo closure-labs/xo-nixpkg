@@ -76,6 +76,7 @@ class PreflightTests(unittest.TestCase):
         reuse.validate(self.candidate, self.controller, self.evidence, phase='preflight')
 
     def export_fixture(self, event='workflow_dispatch'):
+        self.patch(patch.object(reuse, 'trusted_cache_policy', return_value={'publicKey': 'fixture-1:key'}))
         path = self.root / 'event.json'
         path.write_text(json.dumps({'pull_request': {'base': {'sha': 'b' * 40}, 'head': {'repo': {'full_name': reuse.REPOSITORY}}}, 'merge_group': {'base_sha': 'b' * 40}}))
         os.environ.update(GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY=reuse.REPOSITORY,
@@ -184,6 +185,50 @@ class PreflightTests(unittest.TestCase):
                 self.assertEqual(receipt['schema'], 2)
                 self.assertEqual(receipt['event'], event)
                 self.assertEqual(receipt['outputs']['xo-latest']['storePath'], self.item['storePath'])
+
+    def signed_fixture(self, event):
+        self.export_fixture(event)
+        self.preflight()
+        self.native.side_effect = lambda env, *args: json.dumps({
+            self.item['storePath']: {'narHash': self.nar_hash, 'signatures': ['fixture-1:signed']}})
+
+    def test_signed_queue_runs_validation_without_reupload_or_attestation(self):
+        self.signed_fixture('merge_group')
+        reuse.validate(self.candidate, self.controller, self.evidence, phase='runtime', preflight=self.evidence)
+        self.restore.assert_called_once()
+        self.assertEqual(self.runner.call_count, 2)
+        self.identify.assert_called_once()
+        self.exporter.assert_not_called()
+        self.assertTrue(self.output.read_text().endswith('cache_eligible=false\n'))
+        self.assertFalse((self.evidence / 'reuse-receipt/receipt.json').exists())
+        profile = json.loads((self.evidence / 'reuse-transport.json').read_text())
+        self.assertEqual(profile['reason'], 'already-signed')
+        self.assertEqual(profile['outputs']['xo-latest']['narHash'], self.nar_hash)
+        self.assertEqual(profile['omittedSignedRoots'], ['xo-latest'])
+        self.assertFalse(profile['exportSelected'])
+        self.assertEqual(profile['payloadBytes'], 0)
+
+    def test_mixed_queue_attests_only_exported_roots_and_reports_all_identities(self):
+        self.signed_fixture('merge_group')
+        stable = dict(self.item, storePath=self.item['storePath'] + '-stable', narHash=self.nar_hash)
+        outputs = {'xo-stable': stable, 'xo-latest': dict(self.item, narHash=self.nar_hash)}
+        rows = {self.item['storePath']: {}, stable['storePath']: {'signatures': ['fixture-1:signed']}}
+        with patch.object(reuse, 'built_outputs', return_value=(outputs, rows)):
+            reuse.validate(self.candidate, self.controller, self.evidence, phase='runtime', preflight=self.evidence)
+        self.exporter.assert_called_once()
+        self.assertTrue(self.output.read_text().endswith('cache_eligible=true\n'))
+        receipt = json.loads((self.evidence / 'reuse-receipt/receipt.json').read_text())
+        self.assertEqual(receipt['outputs'], {'xo-latest': outputs['xo-latest']})
+        profile = json.loads((self.evidence / 'reuse-transport.json').read_text())
+        self.assertEqual(profile['outputs'], outputs)
+        self.assertEqual(profile['omittedSignedRoots'], ['xo-stable'])
+
+    def test_explicit_manual_export_preserves_the_full_signed_output_set(self):
+        self.signed_fixture('workflow_dispatch')
+        reuse.validate(self.candidate, self.controller, self.evidence, phase='runtime', preflight=self.evidence)
+        self.exporter.assert_called_once()
+        self.assertTrue(self.output.read_text().endswith('cache_eligible=true\n'))
+        self.assertNotIn('store', [call.args[1] for call in self.native.call_args_list])
 
     def test_disabled_export_still_rejects_wrong_source_and_output_identity(self):
         self.export_fixture()

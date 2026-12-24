@@ -22,6 +22,20 @@ matches every build result before querying NAR hashes together. Each hash is
 bound by store path, independent of response order. The same comparisons
 apply to audit-only runs with export disabled.
 
+After merge-queue validation, the controller checks local Nix signatures
+offline against the protected XO cache key. It omits a root from the optional
+Actions export only if that check succeeds. Unsigned roots, roots signed only
+by other keys, content-addressed paths and locally trusted builds remain in
+the export. A failed signature check stops the job. Explicit manual exports
+still include every selected root.
+
+The transport profile lists all validated outputs and records any omitted
+names in `omittedSignedRoots`. If every root qualifies, the reason is
+`already-signed` and there is no payload, receipt or attestation. For a mixed
+set, the receipt covers the exported roots and the payload includes their
+complete closures. A signature proves provenance, not current availability.
+If a cache entry expires, normal Nix resolution can build the output again.
+
 The builder exports one deduplicated union of selected application, library and
 supporting output closures. A fresh job, with no checkout or candidate execution,
 attests only the receipt. The build job has read credentials; only the attesting
