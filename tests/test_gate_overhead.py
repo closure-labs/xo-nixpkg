@@ -60,12 +60,32 @@ class GateOverhead(unittest.TestCase):
         self.assertEqual(gate['if'], 'always()')
         self.assertEqual(gate['needs'], ['classify', 'preflight', 'validate', 'attest-builds'])
         checkout = next(s for s in gate['steps'] if s.get('name') == 'Checkout protected verdict controller')
-        self.assertEqual(checkout['with']['ref'], "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'main' }}")
+        self.assertEqual(checkout['with']['ref'], "${{ needs.classify.outputs.controller || '" + '0' * 40 + "' }}")
         self.assertFalse(checkout['with']['persist-credentials'])
         verdict = gate['steps'][-1]
         self.assertEqual(verdict['working-directory'], 'controller')
         self.assertEqual(verdict['run'], 'bash ci/ci-verdict.sh')
         self.assertFalse(any('setup-nix' in s.get('uses', '') for s in gate['steps']))
+
+    def test_runtime_and_gate_require_the_same_complete_plan_for_this_attempt(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+        self.assertEqual(jobs['preflight']['outputs']['completed_plan'], '${{ steps.protected.outputs.completed_plan }}')
+        protected = next(s for s in jobs['preflight']['steps'] if s.get('id') == 'protected')
+        self.assertEqual(protected['working-directory'], 'controller')
+        self.assertIn("hashFiles('controller/.github/workflows/ci.yml') == hashFiles('candidate/.github/workflows/ci.yml')", protected['if'])
+        self.assertTrue(protected['run'].endswith(' ci:preflight'))
+        pending = ("needs.preflight.outputs.completed_plan != format('{0}/{1}/{2}/{3}', "
+                   "github.run_id, github.run_attempt, github.sha, needs.classify.outputs.controller)")
+        self.assertEqual(jobs['validate']['if'],
+                         "needs.classify.result == 'success' && needs.preflight.result == 'success' && " + pending)
+        self.assertEqual(jobs['gate']['env']['VALIDATE_ENABLED'], '${{ ' + pending + ' }}')
+
+    def test_independent_builds_cover_native_cleanup_and_strip_helpers(self):
+        proof = yaml.safe_load((ROOT / '.github/workflows/reproducible-builds.yml').read_text())
+        paths = proof.get('on', proof.get(True))['pull_request']['paths']
+        for helper in ('cleanup-native-build-metadata.py', 'native-addon-manifest.py', 'strip-exclusions.sh'):
+            self.assertIn('nix/' + helper, paths)
+        self.assertEqual(proof['jobs']['build']['strategy']['matrix']['leg'], ['A', 'B'])
 
     def test_audit_keeps_daily_manual_entrypoints_only(self):
         document = yaml.safe_load((ROOT / '.github/workflows/security-audit.yml').read_text())

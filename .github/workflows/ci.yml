@@ -37,6 +37,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      controller: ${{ steps.controller.outputs.commit }}
       workflow: ${{ steps.classify.outputs.workflow || steps.bootstrap_classify.outputs.workflow }}
     steps:
       - name: Audit runner traffic
@@ -44,9 +45,12 @@ jobs:
         with:
           egress-policy: audit
       - name: Checkout protected controller
+        id: controller
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'main' }}
+          # Resolve main once for a dispatch on another ref. Main events
+          # already carry the exact controller SHA for this invocation.
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.ref == 'refs/heads/main' && github.sha || 'refs/heads/main' }}
           path: controller
           persist-credentials: false
       - name: Checkout candidate data
@@ -116,6 +120,8 @@ jobs:
     needs: classify
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      completed_plan: ${{ steps.protected.outputs.completed_plan }}
     permissions:
       contents: read
       actions: read
@@ -133,7 +139,7 @@ jobs:
       - name: Checkout protected controller
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'main' }}
+          ref: ${{ needs.classify.outputs.controller || '0000000000000000000000000000000000000000' }}
           path: controller
           persist-credentials: false
       - name: Checkout candidate data
@@ -186,6 +192,7 @@ jobs:
               sys.exit(1)
           '
       - name: Scan event-bound new commits and run pure preflight through protected code
+        id: protected
         if: hashFiles('controller/.github/workflows/ci.yml') == hashFiles('candidate/.github/workflows/ci.yml')
         working-directory: controller
         env:
@@ -212,7 +219,7 @@ jobs:
     needs: [classify, preflight]
     if: >-
       needs.classify.result == 'success' && needs.preflight.result == 'success' &&
-      fromJSON(needs.classify.outputs.workflow).jobs.validate.enabled
+      needs.preflight.outputs.completed_plan != format('{0}/{1}/{2}/{3}', github.run_id, github.run_attempt, github.sha, needs.classify.outputs.controller)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -234,7 +241,7 @@ jobs:
       - name: Checkout protected controller
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'main' }}
+          ref: ${{ needs.classify.outputs.controller || '0000000000000000000000000000000000000000' }}
           path: controller
           persist-credentials: false
       - name: Checkout candidate data
@@ -369,7 +376,7 @@ jobs:
       VALIDATE_RESULT: ${{ needs.validate.result }}
       ATTEST_RESULT: ${{ needs.attest-builds.result }}
       ATTEST_ENABLED: ${{ github.event_name != 'pull_request' && github.event_name != 'pull_request_review' && needs.validate.outputs.cache_eligible == 'true' }}
-      VALIDATE_ENABLED: ${{ needs.classify.result == 'success' && fromJSON(needs.classify.outputs.workflow).jobs.validate.enabled || false }}
+      VALIDATE_ENABLED: ${{ needs.preflight.outputs.completed_plan != format('{0}/{1}/{2}/{3}', github.run_id, github.run_attempt, github.sha, needs.classify.outputs.controller) }}
     steps:
       - name: Audit runner traffic
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -378,7 +385,7 @@ jobs:
       - name: Checkout protected verdict controller
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'main' }}
+          ref: ${{ needs.classify.outputs.controller || '0000000000000000000000000000000000000000' }}
           path: controller
           persist-credentials: false
       - name: Enforce the classified lifecycle
