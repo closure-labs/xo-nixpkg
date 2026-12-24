@@ -426,7 +426,8 @@ class OutputIdentityTests(unittest.TestCase):
 
     def collect(self, evaluated, rows):
         with patch.object(reuse, 'nix', side_effect=[json.dumps(evaluated), json.dumps(rows)]) as native:
-            results = reuse.built_outputs(Path('/candidate'), {}, self.results)
+            results, metadata = reuse.built_outputs(Path('/candidate'), {}, self.results)
+        self.assertEqual(set(metadata), set(self.paths))
         self.assertEqual([call.args[1] for call in native.call_args_list], ['eval', 'path-info'])
         self.assertEqual(native.call_args.args[3:], tuple(sorted(self.paths)))
         return results
@@ -452,10 +453,48 @@ class OutputIdentityTests(unittest.TestCase):
 
     def test_nothing_to_collect_never_invokes_nix(self):
         with patch.object(reuse, 'nix') as native:
-            self.assertEqual(reuse.built_outputs(Path('/candidate'), {}, [{'name': 'xo-server-service'}]), {})
+            self.assertEqual(reuse.built_outputs(Path('/candidate'), {}, [{'name': 'xo-server-service'}]), ({}, {}))
             with self.assertRaises(ValueError):
                 reuse.built_outputs(Path('/candidate'), {}, self.results * 2)
             native.assert_not_called()
+
+
+class QueueExportTests(unittest.TestCase):
+    def setUp(self):
+        self.env = {'HOME': '/isolated'}
+        self.paths = [OUTPUT, OUTPUT + '-stable', OUTPUT + '-rolling']
+        self.outputs = {name: {'storePath': path, 'narHash': NAR_HASH}
+                        for name, path in zip(('xo-latest', 'xo-stable', 'xo-rolling'), self.paths)}
+        self.signature = 'fixture.cachix.org-1:signature'
+        self.metadata = {p: {'signatures': [self.signature]} for p in self.paths}
+        policy = patch.object(reuse, 'trusted_cache_policy', return_value=CACHE_POLICY)
+        policy.start()
+        self.addCleanup(policy.stop)
+
+    def test_only_pinned_signed_inputs_are_omitted_in_a_single_offline_call(self):
+        self.metadata[OUTPUT] = {'signatures': ['other.cachix.org-1:signature']}
+        with patch.object(reuse, 'nix') as native:
+            selected = reuse.queue_exports(self.env, self.outputs, self.metadata)
+        self.assertEqual(selected, {'xo-latest': self.outputs['xo-latest']})
+        self.assertEqual(len(self.outputs), 3)
+        native.assert_called_once_with(self.env, 'store', 'verify', '--offline', '--no-contents',
+                                       '--sigs-needed', '1', '--option', 'trusted-public-keys',
+                                       CACHE_POLICY['publicKey'], *sorted(self.paths[1:]))
+
+    def test_unsigned_unknown_and_locally_trusted_outputs_keep_their_payload(self):
+        for row in ({}, {'signatures': []}, {'signatures': self.signature},
+                    {'signatures': [None, 'fixture.cachix.org-10:signature']},
+                    {'signatures': [self.signature], 'ca': 'fixed:sha256:...'},
+                    {'signatures': [self.signature], 'ultimate': True}):
+            with self.subTest(row=row), patch.object(reuse, 'nix') as native:
+                result = reuse.queue_exports(self.env, self.outputs, dict.fromkeys(self.paths, row))
+                self.assertEqual(result, self.outputs)
+                native.assert_not_called()
+
+    def test_invalid_claimed_signature_is_fatal(self):
+        with patch.object(reuse, 'nix', side_effect=subprocess.CalledProcessError(2, ['nix'])), \
+                self.assertRaises(subprocess.CalledProcessError):
+            reuse.queue_exports(self.env, self.outputs, self.metadata)
 
 
 class AttestationTests(ReuseFixture):

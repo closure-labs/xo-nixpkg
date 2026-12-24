@@ -167,7 +167,7 @@ def built_outputs(candidate, environment, results):
     selected = [item for item in results if item['name'] in ATTRIBUTES]
     outputs = identities(candidate, environment, [item['name'] for item in selected])
     if not outputs:
-        return {}
+        return {}, {}
     for item in selected:
         require(item['status'] == 'success' and item['outputs'] == [outputs[item['name']]['storePath']],
                 'Built/evaluated output mismatch')
@@ -184,7 +184,31 @@ def built_outputs(candidate, environment, results):
                 and re.fullmatch(r'sha256-[A-Za-z0-9+/]{43}=', entry.get('narHash', '')),
                 'Invalid output metadata')
         item['narHash'] = entry['narHash']
-    return outputs
+    return outputs, metadata
+
+
+def queue_exports(environment, outputs, metadata):
+    """Omit only XO-signed roots from optional queue transport, never from validation."""
+    key = trusted_cache_policy()['publicKey']
+    signer = key.split(':', 1)[0] + ':'
+    signed = set()
+    for item in outputs.values():
+        path = item['storePath']
+        entry = metadata[path]
+        # Nix can trust content-addressed paths without a signature.
+        if entry.get('ca') is not None or entry.get('ultimate') is True:
+            continue
+        signatures = entry.get('signatures')
+        if isinstance(signatures, list) and any(isinstance(s, str) and s.startswith(signer) for s in signatures):
+            signed.add(path)
+    if not signed:
+        return outputs
+    # A signer name is only a hint. Check the local signatures in one offline
+    # call, with the protected key alone. This chooses what NOT to upload.
+    # Imported payloads still undergo separate recursive content verification.
+    nix(environment, 'store', 'verify', '--offline', '--no-contents', '--sigs-needed', '1',
+        '--option', 'trusted-public-keys', key, *sorted(signed))
+    return {name: item for name, item in outputs.items() if item['storePath'] not in signed}
 
 
 def transport():
@@ -548,14 +572,18 @@ def verify_preflight(directory, candidate, controller, plan, targets):
     return binding
 
 
-def export_profile(evidence, requested, reason, *, started=None, outputs=None, source=None, archive_bytes=0, payload_bytes=0):
+def export_profile(evidence, requested, reason, *, started=None, outputs=None, source=None,
+                   archive_bytes=0, payload_bytes=0, omitted=()):
     require(reason in ('validation-incomplete', 'event-ineligible', 'repository-ineligible', 'workflow-mismatch',
-                       'fork', 'unprotected-manual', 'no-runtime', 'no-outputs', 'disabled', 'exported', 'export-failed'),
+                       'fork', 'unprotected-manual', 'no-runtime', 'no-outputs', 'disabled', 'exported', 'export-failed',
+                       'already-signed'),
             'Invalid export transport reason')
     value = {'schema': 1, 'exportRequested': requested, 'exportSelected': reason in ('exported', 'export-failed'),
              'reason': reason, 'exportSeconds': round(time.monotonic() - started, 3) if started is not None else 0,
              'archiveBytes': archive_bytes, 'payloadBytes': payload_bytes, 'source': source,
              'outputs': outputs or {}, 'uploadSeconds': None, 'uploadedBytes': None, 'wireBytes': None}
+    if omitted:
+        value['omittedSignedRoots'] = sorted(omitted)
     require(len(json.dumps(value, allow_nan=False).encode()) <= 64 * 1024, 'Export profile exceeds bound')
     write_json(evidence / 'reuse-transport.json', value)
     return value
@@ -649,7 +677,7 @@ def validate(candidate, controller, evidence, phase='all', preflight=None):
         if not runtime.exists():
             export_profile(evidence, export_requested, 'no-runtime')
             return
-        outputs = built_outputs(candidate, environment, read_json(runtime)['results'])
+        outputs, metadata = built_outputs(candidate, environment, read_json(runtime)['results'])
         if not outputs:
             export_profile(evidence, export_requested, 'no-outputs')
             return
@@ -658,14 +686,20 @@ def validate(candidate, controller, evidence, phase='all', preflight=None):
         if not export_requested:
             export_profile(evidence, export_requested, 'disabled', outputs=outputs, source=source)
             return
-        roots = [{'storePath': value['storePath'], 'narHash': value['narHash']} for value in outputs.values()]
-        payload = evidence / 'reuse-payload'
         started = time.monotonic()
+        selected = queue_exports(environment, outputs, metadata) if event == 'merge_group' else outputs
+        omitted = outputs.keys() - selected.keys()
+        if not selected:
+            export_profile(evidence, export_requested, 'already-signed', started=started, outputs=outputs,
+                           source=source, omitted=omitted)
+            return
+        roots = [{'storePath': value['storePath'], 'narHash': value['narHash']} for value in selected.values()]
+        payload = evidence / 'reuse-payload'
         try:
             manifest = transport().export(payload, roots)
         except BaseException:
             export_profile(evidence, export_requested, 'export-failed', started=started, outputs=outputs, source=source,
-                           archive_bytes=None, payload_bytes=None)
+                           archive_bytes=None, payload_bytes=None, omitted=omitted)
             raise
         receipt = {'schema': 2, 'repository': REPOSITORY, 'workflow': WORKFLOW,
                    'repositorySecretPolicy': repository_policy_binding(controller),
@@ -674,11 +708,11 @@ def validate(candidate, controller, evidence, phase='all', preflight=None):
                    'workflowSha256': digest(controller / WORKFLOW), 'launcherSha256': digest(Path(__file__)),
                    'system': 'x86_64-linux', 'event': event, 'ref': os.environ['GITHUB_REF'],
                    'runId': int(os.environ['GITHUB_RUN_ID']), 'runAttempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
-                   'outputs': outputs, 'transport': manifest, 'authorityClaim': False,
+                   'outputs': selected, 'transport': manifest, 'authorityClaim': False,
                    'exportSeconds': round(time.monotonic() - started, 3)}
         write_json(evidence / 'reuse-receipt/receipt.json', receipt)
         export_profile(evidence, export_requested, 'exported', started=started, outputs=outputs, source=source,
-                       archive_bytes=manifest['archiveSize'],
+                       archive_bytes=manifest['archiveSize'], omitted=omitted,
                        payload_bytes=sum(path.stat().st_size for path in payload.iterdir() if path.is_file()))
         if github_output:
             with open(github_output, 'a') as stream: stream.write('cache_eligible=true\n')
