@@ -152,6 +152,14 @@ this data file, so the runtime job has no plan. Other files in a mixed change
 still select their own checks. Native review and publication independently
 verify the qualified product before signing.
 
+The classifier also lists reviewed Python test modules and their YAML
+fixtures that run in mandatory discovery. Editing those files alone needs
+no extra build plan. The installed publication harness selects
+`application-composition`. Node restore and generator fixtures select
+`automation-fixtures`. These rules name individual files. Unknown paths
+still select the full plan, as does the generation-config test consumed
+by the XO package build. Independent workflow triggers remain in force.
+
 Daily/manual full-history scans are visible unresolved debt, not a release blocker
 or evidence that historical secrets are absent. No files, commits or findings are
 baselined away. Publication requires a successful exact-source merge-group scanner

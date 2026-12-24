@@ -194,9 +194,36 @@
       "publication": []
     },
     {
-      "pattern": "^tests/test_(gate_overhead|controller_wakeups|gitleaks_setup)\\.py$",
+      "pattern": "\\Atests/test_(?:ci_admission|controller_wakeups|dependency_update|gate_overhead|maintenance_repository_scope|policy_scheduling|setup_nix|workflow_contracts|workflow_display_names)\\.py$(?!\\n)",
+      "validation": [],
+      "publication": []
+    },
+    {
+      "pattern": "\\Atests/test_(?:diagnostic_secret_triage|gitleaks_setup|gitleaks_workflow|independent_build_proof|inventory_refresh|public_cache_key_policy|public_source_smoke|retained_nar_comparison)\\.py$(?!\\n)",
+      "validation": [],
+      "publication": []
+    },
+    {
+      "pattern": "\\Atests/test_(?:consumer_result|distribution_diagnostics|installed_publication_runtime|publication_evidence_limits|publication_fetch_source|publication_result|release_discovery)\\.py$(?!\\n)",
+      "validation": [],
+      "publication": []
+    },
+    {
+      "pattern": "\\Atests/fixtures/(?:dependabot-195/(?:before|after)|reuse/ci-pr-export-disabled(?:-bash-verdict|-harden-v2\\.22\\.3)?)\\.yml$(?!\\n)",
+      "validation": [],
+      "publication": []
+    },
+    {
+      "pattern": "\\Atests/installed-publication-runtime\\.py$(?!\\n)",
       "validation": [
-        "repository-policy"
+        "application-composition"
+      ],
+      "publication": []
+    },
+    {
+      "pattern": "\\Atests/(?:isolated-file-restore(?:-patch)?\\.mjs|reproducible-generators\\.cjs|fixtures/reproducibility/(?:docusaurus-lunr-search-3\\.6\\.0|index-modules-0\\.4\\.3)\\.js)$(?!\\n)",
+      "validation": [
+        "automation-fixtures"
       ],
       "publication": []
     },
