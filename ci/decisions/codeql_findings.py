@@ -5,10 +5,12 @@ import json
 import os
 from pathlib import Path
 import re
+from time import sleep
 from urllib.parse import urlencode
 
 import common
 import native_approvals as native
+import operations
 
 LANGUAGES = ('actions', 'javascript-typescript', 'python')
 WORKFLOW = '.github/workflows/codeql.yml'
@@ -29,13 +31,17 @@ def validate_analysis(value, revision, ref, language, upload=None):
     return value
 
 
-def select_analysis(api, revision, ref, language, upload=None):
+class AnalysisUnavailable(ValueError):
+    """No matching analysis in an otherwise successful inventory response."""
+
+
+def select_analysis(api, revision, ref, language, upload=None, *, pages=10):
     query = {'ref': ref, 'tool_name': 'CodeQL', 'per_page': 100}
     if upload is not None:
         query['sarif_id'] = upload
     # Newest matching analysis is authoritative; an unhealthy retry cannot fall
     # back to an older success. Stop at the exact base rather than reading history.
-    for page in range(1, 11):
+    for page in range(1, pages + 1):
         values = api(PREFIX + '/code-scanning/analyses?' + urlencode(dict(query, page=page)))
         common.require(isinstance(values, list) and len(values) <= 100, 'Incomplete CodeQL analysis inventory')
         matching = [v for v in values if isinstance(v, dict) and v.get('commit_sha') == revision
@@ -45,7 +51,25 @@ def select_analysis(api, revision, ref, language, upload=None):
             return validate_analysis(matching[0], revision, ref, language, upload)
         if len(values) < 100:
             break
-    raise ValueError('Exact CodeQL analysis unavailable; rerun analysis for the protected base')
+    raise AnalysisUnavailable('Exact CodeQL analysis unavailable; rerun analysis for the protected base')
+
+
+def protected_baseline(api, base, current, language):
+    # The next queue entry can start before the preceding main push finishes
+    # uploading its SARIF. Only a missing result for the exact tip can wait.
+    if base != current:
+        return select_analysis(api, base, 'refs/heads/main', language)
+    with operations.budget(180):
+        pages = 10
+        for delay in (10, 20, 30, 45, 45, None):
+            try:
+                return select_analysis(api, base, 'refs/heads/main', language, pages=pages)
+            except AnalysisUnavailable:
+                if delay is None:
+                    raise
+                # New uploads appear on the newest page. Avoid replaying history.
+                pages = 1
+                sleep(operations.remaining(delay))
 
 
 def blocking_findings(document, analysis):
@@ -125,7 +149,7 @@ def verify(language, upload, event, run_id, attempt, api=None, sarif=None):
     common.require(api(PREFIX + f'/compare/{base}...{current}').get('status') in ('ahead', 'identical'),
                    'CodeQL baseline is not protected main ancestry')
     candidate = select_analysis(api, revision, ref, language, upload)
-    baseline = select_analysis(api, base, 'refs/heads/main', language)
+    baseline = protected_baseline(api, base, current, language)
     new = blocking_findings(sarif(candidate), candidate) - blocking_findings(sarif(baseline), baseline)
     common.require(not new, 'New blocking CodeQL findings on the merge candidate: '
                    + ', '.join(str(item[0]) for item in sorted(new)))

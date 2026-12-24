@@ -415,6 +415,49 @@ class IsolationAndPlanTests(ReuseFixture):
                 runner.assert_not_called()
 
 
+class OutputIdentityTests(unittest.TestCase):
+    def setUp(self):
+        self.paths = [OUTPUT, OUTPUT + '-stable']
+        self.drvs = [{'storePath': path, 'derivation': path + '.drv'} for path in self.paths]
+        self.results = [{'name': name, 'status': 'success', 'outputs': [path]}
+                        for name, path in zip(['xo-latest', 'xo-stable'], self.paths)]
+        self.hashes = [NAR_HASH, 'sha256-' + 'B' * 43 + '=']
+        self.rows = [dict(path=path, narHash=nar) for path, nar in zip(self.paths, self.hashes)]
+
+    def collect(self, evaluated, rows):
+        with patch.object(reuse, 'nix', side_effect=[json.dumps(evaluated), json.dumps(rows)]) as native:
+            results = reuse.built_outputs(Path('/candidate'), {}, self.results)
+        self.assertEqual([call.args[1] for call in native.call_args_list], ['eval', 'path-info'])
+        self.assertEqual(native.call_args.args[3:], tuple(sorted(self.paths)))
+        return results
+
+    def test_binds_each_hash_by_path_in_both_nix_json_formats(self):
+        for rows in (self.rows[::-1], {row['path']: {'narHash': row['narHash']} for row in self.rows[::-1]}):
+            results = self.collect(self.drvs, rows)
+            self.assertEqual(results['xo-latest'], dict(self.drvs[0], narHash=self.hashes[0],
+                                                       attribute='packages.x86_64-linux.latest'))
+            self.assertEqual(results['xo-stable'], dict(self.drvs[1], narHash=self.hashes[1],
+                                                       attribute='packages.x86_64-linux.stable'))
+
+    def test_mismatched_evaluation_or_metadata_cannot_form_a_receipt(self):
+        for drvs in (self.drvs[::-1], self.drvs[:1], self.drvs + self.drvs,
+                     [dict(self.drvs[0], derivation=OUTPUT), self.drvs[1]]):
+            with self.subTest(drvs=drvs), self.assertRaises(ValueError):
+                self.collect(drvs, self.rows)
+        for rows in (self.rows[:1], self.rows + self.rows, [self.rows[1]] * 2,
+                     [self.rows[0], dict(self.rows[1], narHash='bad')],
+                     dict(zip(self.paths, self.rows[::-1]))):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                self.collect(self.drvs, rows)
+
+    def test_nothing_to_collect_never_invokes_nix(self):
+        with patch.object(reuse, 'nix') as native:
+            self.assertEqual(reuse.built_outputs(Path('/candidate'), {}, [{'name': 'xo-server-service'}]), {})
+            with self.assertRaises(ValueError):
+                reuse.built_outputs(Path('/candidate'), {}, self.results * 2)
+            native.assert_not_called()
+
+
 class AttestationTests(ReuseFixture):
     def test_verified_statement_must_bind_exact_attempt_and_source(self):
         invocation = f'https://github.com/{reuse.REPOSITORY}/actions/runs/101/attempts/2'
@@ -448,7 +491,7 @@ class RestoreTests(ReuseFixture):
         patch.object(reuse, 'git', return_value=TREE).start()
         self.evaluated = {key: value for key, value in self.receipt['outputs']['xo-latest'].items()
                           if key != 'narHash'}
-        self.evaluate = patch.object(reuse, 'identity', side_effect=lambda *_: copy.deepcopy(self.evaluated)).start()
+        self.evaluate = patch.object(reuse, 'identities', return_value={'xo-latest': self.evaluated}).start()
         self.native = patch.object(reuse, 'nix', return_value='').start()
         self.attestation = patch.object(reuse, 'verify_attestation').start()
         self.transport = Mock()
@@ -543,7 +586,7 @@ class RestoreTests(ReuseFixture):
                                self.directory / 'result.json', list(reuse.ATTRIBUTES))
         self.assertEqual(result['matchedOutputs'], ['xo-latest'])
         self.evaluate.assert_called_once()
-        self.assertEqual(self.evaluate.call_args.args[-1], 'xo-latest')
+        self.assertEqual(self.evaluate.call_args.args[-1], ['xo-latest'])
         self.native.assert_called_once()
 
     def assert_pinned_bash_contract(self, name):
@@ -642,7 +685,7 @@ class RestoreTests(ReuseFixture):
     def test_explicitly_disabled_imports_do_not_discover_or_evaluate_artifacts(self):
         with patch.dict(os.environ, {'XO_NIXPKG_REUSE_BUILDS': 'false'}), \
              patch.object(reuse, 'api') as discovery, \
-             patch.object(reuse, 'identity') as evaluate:
+             patch.object(reuse, 'identities') as evaluate:
             result = self.restore()
         self.assertEqual(result['status'], 'miss')
         self.assertEqual(result['reason'], 'Actions artifact imports disabled')
