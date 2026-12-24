@@ -188,3 +188,44 @@ metadata and artifact sizes separately. Receipt formats are unchanged. For
 matched export-on/off audits, keep the protected controller, selected plan,
 build concurrency and disabled imports identical; report raw measurements and
 verify matching validated output identities before making any comparison.
+
+## Reusing native addons and embedded documentation
+
+The application still installs its entire locked workspace. The native builder
+uses the same verified Yarn mirror and resolutions to compile Argon2, Leveldown
+and FUSE from source. Before copying the binaries, the application compares the
+installed package manifests with the builder's manifests. Native install checks,
+FUSE ABI checks, the service VM and supply-protector checks still apply.
+
+The documentation builder uses the locked docs subtree, its own offline mirror
+and a search index ID derived from the documentation output identity. Changes to
+application files outside that subtree can now leave the index and docs unchanged.
+A change to a shared build tool can invalidate both intermediate outputs.
+
+To compare the evaluated derivations for all three channels, run:
+
+```bash
+for part in nativeAddons embeddedDocs; do
+  for channel in latest stable rolling; do
+    nix eval --raw --no-write-lock-file ".#$channel.$part.drvPath"
+    printf '\n'
+  done
+done
+```
+
+Equal paths mean one build can serve multiple channels in a shared store.
+Different hosted jobs need the corresponding signed cache entries or their own
+builds. These intermediate outputs are build inputs. Splitting them creates no
+new distribution roots or publication permissions.
+
+The package's pre-fixup hook appends static web and source file patterns to
+Nixpkgs' strip exclusions. It leaves native addons, executables, shared objects
+and archives on the standard strip path. To test the selection logic alone,
+pass the locked Nixpkgs `pkgs/build-support/setup-hooks/strip.sh` path to
+`bash tests/strip-exclusions.sh`. The native cleanup check does this automatically.
+For a timing comparison, restore identical copies of a single unmodified NAR,
+use the same toolchain and core count, then time the locked hook's `_doStrip`
+with and without sourcing `nix/strip-exclusions.sh`. Compare `nix hash path`
+for the complete resulting trees. This measures strip overhead only. For
+end-to-end comparisons, retain the runtime timings from CI and report which
+channels, substitutions, and authenticated imports each run actually used.

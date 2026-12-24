@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Build the embedded documentation and native Node addons separately so Nix can
+  reuse unchanged inputs across XO builds. Skip stripping static web assets.
+
 ## [0.10.6] - 2026-12-07
 
 ### Added

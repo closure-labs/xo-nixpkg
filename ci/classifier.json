@@ -331,7 +331,7 @@
       "publication": []
     },
     {
-      "pattern": "^nix/cleanup-native-build-metadata\\.py$",
+      "pattern": "^nix/(cleanup-native-build-metadata|native-addon-manifest)\\.py$",
       "validation": [
         "native-runtime-cleanup",
         "xo-latest",
@@ -351,7 +351,7 @@
       ]
     },
     {
-      "pattern": "^tests/native-runtime-cleanup\\.py$",
+      "pattern": "^tests/(native-runtime-cleanup\\.py|strip-exclusions\\.sh)$",
       "validation": [
         "native-runtime-cleanup",
         "repository-policy"
@@ -574,7 +574,7 @@
       "publication": []
     },
     {
-      "pattern": "^(default\\.nix|nix/(fetch-normalized-yarn-deps|prefetch-yarn-deps|yarn-platform-tools|runtime-node)\\.nix|nix/(retry-yarn-fetch|normalize-yarn-cache)\\.sh|nix/patches/|nix/fuse2-compat/)",
+      "pattern": "^(default\\.nix|nix/(fetch-normalized-yarn-deps|prefetch-yarn-deps|yarn-platform-tools|runtime-node)\\.nix|nix/(retry-yarn-fetch|normalize-yarn-cache|strip-exclusions)\\.sh|nix/patches/|nix/fuse2-compat/)",
       "validation": [
         "xo-latest",
         "xo-stable",
