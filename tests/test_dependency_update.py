@@ -430,13 +430,7 @@ class Integration(unittest.TestCase):
         self.assertIn('(pkgs.python3.withPackages (p: [ p.pyyaml ]))', (ROOT / 'nix/applications.nix').read_text())
         self.assertIn('(python3.withPackages (p: [ p.pyyaml ]))', (ROOT / 'nix/security-fixtures.nix').read_text())
 
-
-if __name__ == '__main__':
-    unittest.main()
-
-
-class AutomaticBoundaries(Integration):
-    """Run against real workflow bytes as well as immutable hostile fixtures."""
+    # Exercise real workflow bytes in addition to the immutable hostile fixtures.
     def real_workflow(self, name):
         self.run['path'] = '.github/workflows/' + name
         for path in (ROOT / '.github').rglob('*.yml'):
@@ -544,3 +538,7 @@ class AutomaticBoundaries(Integration):
         export_lines = [line for line in workflow.splitlines() if 'XO_NIXPKG_EXPORT_REUSE_PAYLOAD:' in line]
         self.assertEqual(len(export_lines), 2)
         self.assertTrue(all("github.event_name != 'pull_request' &&" in line for line in export_lines))
+
+
+if __name__ == '__main__':
+    unittest.main()

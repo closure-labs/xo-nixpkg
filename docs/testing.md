@@ -152,9 +152,17 @@ protected-main publication. The following scheduled automation run should
 substitute `automation-runtime` without cache-trust or credential warnings.
 
 CI/security changes are validated through `devenv tasks run ci:repository-audit`.
-Run `devenv tasks run ci:security-lint` for actionlint, zizmor, Gitleaks history
-scanning, and inventory/journal fixtures. `tests/publication-boundary.sh` proves
-all distribution leaves stop before external effects when live authority fails.
+Run `devenv tasks run ci:security-lint` for actionlint, zizmor, both Python
+discovery suites, distribution-cache tests and the publication boundary.
+The separate Gitleaks workflow scans incoming commits.
+`tests/publication-boundary.sh` proves all distribution leaves stop before
+external effects when live authority fails.
+
+Preflight, `repository-policy` and `automation-fixtures` share the same
+`lib.ciSecurityFixtures` derivation. A standalone build of either check also
+requires that suite. To run just the admission tests locally, use
+`python3 tests/test_ci_admission.py` or `python3 tests/test_dependency_update.py`.
+
 Use `devenv tasks run security:readiness` with repository-scoped runtime read
 credentials to audit the live App/ruleset/baseline configuration before activation.
 
