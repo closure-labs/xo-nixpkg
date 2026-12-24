@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 [[ ${CLASSIFY_RESULT:?} == success ]]
-if [[ -n ${PREFLIGHT_RESULT:-} ]]; then
-  [[ $PREFLIGHT_RESULT == success ]]
-fi
+[[ ${PREFLIGHT_RESULT:?} == success ]]
+[[ ${VALIDATE_ENABLED:?} == true || $VALIDATE_ENABLED == false ]]
+[[ ${ATTEST_ENABLED:?} == true || $ATTEST_ENABLED == false ]]
 if [[ ${ATTEST_ENABLED:?} == true ]]; then
   [[ ${ATTEST_RESULT:?} == success ]]
 else

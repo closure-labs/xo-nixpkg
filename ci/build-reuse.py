@@ -25,6 +25,7 @@ NO_PR_RECEIPT_WORKFLOWS = frozenset({
     '9bb58a9672874320546752f5f3f19264a465d9bd858fb2f1274ce69527f35282',
     '60131a500c8cf4274142617cc2356d9cba6e288af73c3541c15f989ed3ae7d5b',
     'e87c94f3313406676c6597dae716ba9e5cd0cda406dafcba30c0da0e620388fe',
+    '7188f8ae88246f17dc317abade2898bdcef550339702741313db40b277ed7c88',
 })
 SHA = re.compile(r'[a-f0-9]{40}')
 STORE = re.compile(r'/nix/store/[a-z0-9]{32}-[^/\s]+')
@@ -299,6 +300,24 @@ def discover_reuse_runs(controller):
     return [run for run in runs if run.get('event') != 'pull_request']
 
 
+def different_source_tree(run, tree):
+    """Use the run listing only to discard impossible candidates.
+
+    Only queue and protected dispatch producers require head_sha == source.
+    For a PR the head tree need not be the tested merge tree. Missing or
+    inconsistent metadata must keep the usual receipt verification path.
+    """
+    if run.get('event') not in ('merge_group', 'workflow_dispatch'):
+        return False
+    commit = run.get('head_commit')
+    if not isinstance(commit, dict) or commit.get('id') != run.get('head_sha'):
+        return False
+    for sha in (tree, commit.get('id'), commit.get('tree_id')):
+        if not isinstance(sha, str) or not SHA.fullmatch(sha):
+            return False
+    return commit['tree_id'] != tree
+
+
 def restore_available(candidate, controller, output, names, state=None):
     state = state if state is not None else {'importStarted': False}
     """An authentic cache hit imports bytes, never a validation/admission verdict."""
@@ -318,7 +337,7 @@ def restore_available(candidate, controller, output, names, state=None):
     with tempfile.TemporaryDirectory(prefix='xo-reuse-') as temporary:
         temporary = Path(temporary)
         environment = child_environment(temporary / 'native')
-        expected = {name: identity(candidate, environment, name) for name in names}
+        expected = {}
         preimport_deadline = operations.DEADLINE.get()
         operations.DEADLINE.set(min(preimport_deadline, time.monotonic() + 90))
         discovery_deadline = time.monotonic() + 90
@@ -327,6 +346,8 @@ def restore_available(candidate, controller, output, names, state=None):
             if time.monotonic() >= discovery_deadline:
                 raise subprocess.TimeoutExpired(['optional-discovery'], 90)
             if run.get('event') not in ('pull_request', 'merge_group', 'workflow_dispatch'):
+                continue
+            if different_source_tree(run, tree):
                 continue
             run_id, attempt = run['id'], run['run_attempt']
             artifact_name = f'xo-ci-reuse-receipt-{run_id}-{attempt}'
@@ -350,20 +371,27 @@ def restore_available(candidate, controller, output, names, state=None):
             verify_attestation(path, receipt)
             outputs = receipt.get('outputs')
             require(isinstance(outputs, dict) and outputs and set(outputs) <= ATTRIBUTES.keys(), 'Invalid reuse output set')
-            matched = []
             for name, item in outputs.items():
                 require(isinstance(item, dict) and set(item) == {'attribute', 'derivation', 'storePath', 'narHash'}
                         and STORE.fullmatch(item['storePath']) and STORE.fullmatch(item['derivation'])
                         and re.fullmatch(r'sha256-[A-Za-z0-9+/]{43}=', item['narHash']), 'Invalid authenticated output')
-                if name in expected and all(item[key] == expected[name][key] for key in expected[name]):
-                    matched.append(name)
             try:
                 compatible_producer(receipt, controller)
             except UnavailableProducer:
                 continue
-            if not matched:
-                continue
+            # A cold miss needs no extra flake evaluations. On a possible
+            # hit, independently resolve each requested identity once under
+            # the original overall budget before downloading any payload.
+            matched = []
             operations.DEADLINE.set(preimport_deadline)
+            for name in sorted(set(names) & outputs.keys()):
+                if name not in expected:
+                    expected[name] = identity(candidate, environment, name)
+                if all(outputs[name][key] == value for key, value in expected[name].items()):
+                    matched.append(name)
+            if not matched:
+                operations.DEADLINE.set(min(preimport_deadline, discovery_deadline))
+                continue
             payload = directory / 'payload'
             command(['gh', 'run', 'download', str(run_id), '--repo', REPOSITORY,
                      '--name', f'xo-ci-reuse-payload-{run_id}-{attempt}', '--dir', str(payload)])

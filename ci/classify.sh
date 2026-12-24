@@ -219,15 +219,21 @@ classify_xo_channel_update() {
 }
 
 classify_range() {
-  local base=$1 head=$2 path
+  local base=$1 head=$2 path changes
   local -a changed_paths=()
   git -C "$repo_root" cat-file -e "$base^{commit}" 2>/dev/null || return 1
   git -C "$repo_root" cat-file -e "$head^{commit}" 2>/dev/null || return 1
   git -C "$repo_root" merge-base --is-ancestor "$base" "$head" || return 1
+  # A process substitution hides a failed git diff, including a failure
+  # after partial output. Only classify a complete NUL-delimited range.
+  changes=$(mktemp) || return 1
+  if ! git -C "$repo_root" diff --no-renames --name-only -z "$base" "$head" >"$changes" ||
+     ! mapfile -d '' -t changed_paths <"$changes"; then
+    rm -f -- "$changes"
+    return 1
+  fi
+  rm -f -- "$changes"
   classification_reason=classified-paths
-  mapfile -d '' -t changed_paths < <(
-    git -C "$repo_root" diff --no-renames --name-only -z "$base" "$head"
-  )
   changed_path_count=${#changed_paths[@]}
   if ! classify_xo_channel_update "$base" "$head" "${changed_paths[@]}"; then
     for path in "${changed_paths[@]}"; do

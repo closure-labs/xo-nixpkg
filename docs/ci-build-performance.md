@@ -44,6 +44,23 @@ cache candidate. Forged historical hashes, source-workflow changes and invalid
 signatures remain hard failures. Controller changes still require a new reviewed
 bootstrap before their output bytes can be reused.
 
+### Avoiding unnecessary discovery work
+
+The current workflow disables PR payload export and attestation. An exact
+reviewed workflow digest lets discovery omit those producers. A workflow
+change restores historical PR discovery until the new version is reviewed.
+For queue and manual producers only, GitHub's run listing can also rule out a
+different tree when the listed commit ID agrees with the run's head SHA.
+Missing or inconsistent metadata keeps the ordinary verification path. PR
+head metadata cannot rule out a matching synthetic merge tree.
+
+Only an authenticated, compatible receipt triggers extra Nix identity
+evaluations, once per requested output present in that receipt. Every selected
+build and runtime check still runs. A listing alone can never authorize a hit.
+If the classification diff fails even after partial output, CI selects the
+full plan. The required gate rejects missing preflight results and malformed
+job flags.
+
 Reusable payloads and receipts expire after seven days; timing metadata remains
 for 30 days. Qualified release evidence retains its existing durable policy.
 Actions artifact transport in this public repository is separate from the private
