@@ -9,6 +9,9 @@ export TMPDIR="$temporary" NIX_BUILD_CORES=1
 prefix=$temporary/out
 mkdir -p "$prefix/libexec/node_modules/pkg" "$prefix/bin"
 touch "$prefix/libexec/node_modules/pkg/"{app.js,chunk.js.map,bundle.mjs,types.d.ts,package.json,native.node,addon.so,lib.a,existing.ignore}
+touch "$prefix/libexec/node_modules/pkg/"{LICENSE,license,LICENCE,LICENSE-MIT,.npmignore,.eslintrc,.nycrc,.editorconfig,yarn.lock,Makefile}
+touch "$prefix/libexec/node_modules/pkg/"{index.js.flow,api.h,api.cc,api.c,app.tsx,binding.gyp,form.hbs}
+touch "$prefix/libexec/node_modules/pkg/"{LICENSE.node,lib.so.2,addon.bare,unknown,turbo}
 touch "$prefix/bin/tool"
 export STRIP=$temporary/record RANLIB=$temporary/ranlib
 {
@@ -26,4 +29,5 @@ stripExclude=('*.ignore')
 source "$root/nix/strip-exclusions.sh"
 _doStrip
 # Archives go through both strip and ranlib.
-diff -u <(printf '%s\n' addon.so lib.a lib.a native.node tool) <(LC_ALL=C sort "$temporary/seen")
+diff -u <(printf '%s\n' LICENSE.node addon.bare addon.so lib.a lib.a lib.so.2 native.node tool turbo unknown) \
+  <(LC_ALL=C sort "$temporary/seen")

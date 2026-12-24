@@ -189,14 +189,15 @@ let
           oras
         ])
         ''
+          # Reuse the mandatory Python discovery and publication boundary
+          # even when this check is built outside the normal preflight.
+          test -e ${securityFixtures}
           python3 source/tests/supply-inventory.py
           PYTHONDONTWRITEBYTECODE=1 python3 source/tests/packet-manifest-reproducibility.py \
             --oras ${pkgs.lib.getExe pkgs.oras} --output "$TMPDIR/packet-manifest-proof"
           PYTHONDONTWRITEBYTECODE=1 python3 source/tests/security-applicability.py
           PYTHONDONTWRITEBYTECODE=1 python3 source/tests/security-normalize.py
           PYTHONDONTWRITEBYTECODE=1 python3 source/tests/security-database.py
-          PYTHONDONTWRITEBYTECODE=1 python3 source/tests/test_ci_admission.py
-          PYTHONDONTWRITEBYTECODE=1 python3 source/tests/test_dependency_update.py
           bash source/tests/security-scan.sh
           node source/tests/isolated-file-restore.mjs
           node source/tests/isolated-file-restore-patch.mjs \
@@ -204,14 +205,11 @@ let
             ${self.packages.${pkgs.stdenv.hostPlatform.system}.stable.src} \
             ${self.packages.${pkgs.stdenv.hostPlatform.system}.rolling.src}
           node source/tests/reproducible-generators.cjs
-          PYTHONDONTWRITEBYTECODE=1 python3 source/tests/test_independent_build_proof.py
           bash source/tests/trusted-update.sh
           bash source/tests/fix-nix-hashes.sh
           bash source/tests/open-update-pr.sh
           bash source/tests/tag-release.sh
           bash source/tests/tag-xo-release.sh
-          PYTHONDONTWRITEBYTECODE=1 python3 source/tests/test_release_refs.py
-          bash source/tests/publication-boundary.sh
           bash source/tests/publish-release.sh
         '';
 
