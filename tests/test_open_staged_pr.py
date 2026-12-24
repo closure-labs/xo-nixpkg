@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 import copy
 import importlib.util
+import json
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 
@@ -207,6 +210,177 @@ class RelayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'does not match the Decider'):
             relay.publish(self.plan, self.api)
         self.assertEqual(self.api.writes, [])
+
+
+class ReviewHandoffTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.event = Path(temp.name) / 'event.json'
+        self.actor = {'login': 'maintainer', 'id': 123, 'type': 'User'}
+        self.inputs = {'stage_branch': 'refs/pull/413/head', 'stage_sha': HEAD, 'title': 'Review handoff for #413'}
+        self.event.write_text(json.dumps({'inputs': self.inputs, 'sender': self.actor}))
+        self.env = dict(GITHUB_EVENT_PATH=str(self.event), RUNNER_TEMP=temp.name, GH_TOKEN='fixture',
+                        GITHUB_ACTOR='maintainer', GITHUB_TRIGGERING_ACTOR='maintainer', GITHUB_ACTOR_ID='123',
+                        GITHUB_REPOSITORY=relay.REPO, GITHUB_REPOSITORY_ID=str(relay.REPO_ID),
+                        GITHUB_WORKFLOW_REF=relay.REPO + '/.github/workflows/open-staged-pr.yml@refs/heads/main',
+                        GITHUB_REF='refs/heads/main', GITHUB_REF_PROTECTED='true', GITHUB_EVENT_NAME='workflow_dispatch',
+                        GITHUB_SHA=BASE, GITHUB_WORKFLOW_SHA=BASE, XO_PR_BASE_SHA=BASE,
+                        XO_PR_STAGE_BRANCH=self.inputs['stage_branch'], XO_PR_STAGE_SHA=HEAD, XO_PR_TITLE=self.inputs['title'])
+        self.plan = dict(base=BASE, branch=self.inputs['stage_branch'], head=HEAD, title=self.inputs['title'], body='')
+        repo = {'full_name': relay.REPO, 'id': relay.REPO_ID}
+        self.branch = 'decider/pr-413'
+        self.source = dict(number=413, state='open', draft=False, user=dict(self.actor), changed_files=1, commits=2,
+                           base=dict(repo=dict(repo), ref='main', sha=BASE), review_comments=0,
+                           head=dict(repo=dict(repo), ref='ci/change', sha=HEAD))
+        self.role = {'role_name': 'maintain', 'user': dict(self.actor)}
+        self.reviews = [{'state': 'COMMENTED'}]
+        self.api = GitHubFixture()
+        self.api.refs = {'main': BASE, 'ci/change': HEAD}
+        self.api.comparison['files'] = [dict(filename='.github/workflows/ci.yml', status='modified')]
+        self.pull = dict(copy.deepcopy(self.source), number=17, html_url=PULL_URL, user=dict(relay.BOT))
+        self.pull['head']['ref'] = self.branch
+        self.api.pull = lambda: self.pull
+        self.after_create = lambda: None
+
+    def call(self, endpoint, body=None, **kwargs):
+        if endpoint == 'collaborators/maintainer/permission':
+            return self.role
+        if endpoint == 'pulls/413':
+            return self.source
+        if endpoint == 'pulls/413/reviews?per_page=100':
+            return self.reviews
+        if endpoint.startswith('pulls?'):
+            self.assertEqual(parse_qs(urlsplit(endpoint).query),
+                             {'state': ['all'], 'head': ['closure-labs:' + self.branch], 'per_page': ['2']})
+            return self.api.pulls
+        result = self.api(endpoint, body, **kwargs)
+        if endpoint == 'git/refs':
+            self.after_create()
+        return result
+
+    def handoff(self, write=True):
+        return relay.review_handoff(self.plan, self.env, write=write, call=self.call)
+
+    def test_dispatch_round_trip_and_exact_idempotent_reuse(self):
+        # Exercise the actual two workflow entry points. No inputs are exported in the writer step.
+        with patch.dict(relay.os.environ, self.env, clear=True), patch('builtins.print') as output, \
+                patch.object(relay, 'review_handoff', side_effect=self.route):
+            with patch.object(relay.sys, 'argv', ['relay', 'validate']):
+                relay.main()
+            output.assert_not_called()
+            self.assertFalse(self.api.writes)
+            for name in ('XO_PR_STAGE_BRANCH', 'XO_PR_STAGE_SHA', 'XO_PR_TITLE'):
+                del relay.os.environ[name]
+            with patch.object(relay.sys, 'argv', ['relay', 'publish']):
+                relay.main()
+            output.assert_called_once_with(PULL_URL)
+        self.assertEqual(self.handoff(write=False), PULL_URL)
+        self.assertEqual(self.handoff(), PULL_URL)
+        self.assertEqual([path for path, _ in self.api.writes], ['git/refs', 'pulls'])
+        self.assertEqual(self.api.writes[0][1], {'ref': 'refs/heads/' + self.branch, 'sha': HEAD})
+        posted = self.api.writes[1][1]
+        self.assertEqual((posted['head'], posted['base'], posted['title']), (self.branch, 'main', self.plan['title']))
+        self.assertIn(HEAD, posted['body'])
+        self.assertIn('#413', posted['body'])
+
+    route_impl = staticmethod(relay.review_handoff)
+
+    def route(self, plan, env, *, write):
+        return self.route_impl(plan, env, write=write, call=self.call)
+
+    def test_rejects_dispatch_and_actor_substitution_before_writes(self):
+        for target, changes in (
+            (self.env, {'GITHUB_REPOSITORY_ID': '2', 'GITHUB_ACTOR': 'other', 'GITHUB_TRIGGERING_ACTOR': 'other',
+                        'GITHUB_ACTOR_ID': '999', 'GITHUB_REF_PROTECTED': 'false', 'GITHUB_WORKFLOW_REF': 'other'}),
+            (self.plan, {'branch': 'refs/pull/0413/head', 'body': 'override', 'title': 'Other', 'head': INTERMEDIATE}),
+            (self.role, {'role_name': 'write', 'user': dict(self.actor, id=999)}),
+            (self.source, {'draft': True, 'state': 'closed', 'number': 414, 'user': dict(self.actor, id=999),
+                           'review_comments': 1, 'commits': 3, 'changed_files': 2}),
+            (self.source['head'], {'sha': BASE, 'repo': {'id': 42, 'full_name': relay.REPO}, 'ref': STAGE}),
+            (self.source['base'], {'ref': 'other', 'sha': INTERMEDIATE, 'repo': {'id': 42}}),
+            (self.api.refs, {'main': INTERMEDIATE, 'ci/change': INTERMEDIATE}),
+        ):
+            for name, value in changes.items():
+                with self.subTest(field=name), patch.dict(target, {name: value}), self.assertRaises(ValueError):
+                    self.handoff()
+        self.assertFalse(self.api.writes)
+
+    def test_staged_branches_cannot_be_handed_off_even_at_same_head(self):
+        self.api.refs[STAGE] = HEAD
+        self.source['head']['ref'] = STAGE
+        with self.assertRaises(ValueError):
+            self.handoff()
+        self.assertFalse(self.api.writes)
+
+    def test_rejects_release_and_archive_including_rename_sources(self):
+        for name in ('.github/release-request.json', 'automation/decisions/security/entry.json'):
+            for item in (dict(filename=name, status='added'), dict(filename='README.md', status='renamed',
+                                                                    previous_filename=name)):
+                self.api.comparison['files'] = [item]
+                with self.subTest(item=item), self.assertRaises(ValueError):
+                    self.handoff()
+        self.assertFalse(self.api.writes)
+
+    def test_rejects_formal_reviews_and_incomplete_inventory(self):
+        for reviews in ([{'state': 'CHANGES_REQUESTED'}], [{'state': 'APPROVED'}], self.reviews * 100):
+            self.reviews = reviews
+            with self.assertRaises(ValueError):
+                self.handoff()
+        self.assertFalse(self.api.writes)
+
+    def test_rejects_orphan_branch_even_at_same_sha(self):
+        self.api.refs[self.branch] = HEAD
+        with self.assertRaisesRegex(ValueError, 'existing handoff ref'):
+            self.handoff()
+        self.assertFalse(self.api.writes)
+
+    def test_existing_pull_must_be_unique_ready_bot_owned_and_current(self):
+        self.api.refs[self.branch] = HEAD
+        for pulls in ([self.pull, self.pull], [dict(self.pull, state='closed')], [dict(self.pull, draft=True)],
+                      [dict(self.pull, user=dict(relay.BOT, id=42))], [dict(self.pull, html_url='wrong')]):
+            self.api.pulls = pulls
+            with self.assertRaises(ValueError):
+                self.handoff()
+        self.assertFalse(self.api.writes)
+
+    def test_rechecks_both_refs_before_opening(self):
+        for branch in ('main', 'ci/change', self.branch):
+            with self.subTest(branch=branch), patch.dict(self.api.refs):
+                self.after_create = lambda: self.api.refs.update({branch: INTERMEDIATE})
+                with self.assertRaises(ValueError):
+                    self.handoff()
+        self.assertEqual([path for path, _ in self.api.writes], ['git/refs'] * 3)
+
+    def test_destination_move_during_final_scope_read_stops_before_pr(self):
+        def race(endpoint, *args, **kwargs):
+            if endpoint.startswith('compare/') and self.branch in self.api.refs:
+                self.api.refs[self.branch] = INTERMEDIATE
+            return self.call(endpoint, *args, **kwargs)
+        with self.assertRaisesRegex(ValueError, 'branch moved before PR creation'):
+            relay.review_handoff(self.plan, self.env, write=True, call=race)
+        self.assertEqual([path for path, _ in self.api.writes], ['git/refs'])
+
+    def test_ref_permission_denial_stops_without_fallback(self):
+        attempts = []
+
+        def denied(endpoint, body=None, **kwargs):
+            if body is not None:
+                attempts.append(endpoint)
+                raise relay.ApiError('GitHub POST request failed with HTTP 403')
+            return self.call(endpoint, **kwargs)
+        with self.assertRaisesRegex(relay.ApiError, '403'):
+            relay.review_handoff(self.plan, self.env, write=True, call=denied)
+        self.assertEqual(attempts, ['git/refs'])
+        self.assertNotIn(self.branch, self.api.refs)
+
+    def test_no_second_write_on_ref_error(self):
+        self.api.lost_ack.add('git/refs')
+        with self.assertRaises(relay.ApiError):
+            self.handoff()
+        self.assertEqual([path for path, _ in self.api.writes], ['git/refs'])
+        with self.assertRaises(ValueError):
+            self.handoff()
 
 
 if __name__ == '__main__':
