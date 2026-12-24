@@ -438,12 +438,63 @@ Scope the Cloud credential to this repository with Contents write to push and
 Actions write to dispatch. Actions write applies across the repository. Keep
 Workflows write and the Decider private key out of Cloud. The workflow reads
 the staged Git objects through the GitHub API and checks the exact branch tip
-and the workflow tree throughout the proposed history. Proposals that change
-workflow files or introduce more than 100 commits require workstation handling.
+and the workflow tree throughout the proposed history. Staging rejects workflow
+edits and histories over 100 commits. Prepare those changes on a trusted workstation.
 Actions uses `DECIDER_CLIENT` and `DECIDER_KEY` to mint a short-lived XO-only
 Contents and Pull requests writer after validation. The workstation bootstrap
 uses a separate installation token with Contents, Pull requests and Workflows
 write access. [Manual dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+### Hand off an existing PR for independent review
+
+An XO maintainer or administrator can hand off their own open, ready PR from
+an ordinary branch in this repository to `main`. Use this before formal review.
+Inline review comments, approvals, change requests and dismissed reviews block
+handoff. Plain comments are allowed. Release requests, decision records and
+PRs with over 100 commits, over 300 files or 100 or more reviews are excluded.
+
+In **Actions → Open a Decider PR from staging → Run workflow**, choose `main`.
+For an existing PR, enter `refs/pull/<number>/head` in `stage_branch`, the full
+current head SHA in `stage_sha` and `Review handoff for #<number>` in `title`.
+Leave `body` empty. Alternatively, run this once with Bash, GitHub CLI and jq.
+
+```bash
+repo=closure-labs/xo-nixpkg
+read -rp 'Your source PR number ' pr &&
+[[ $pr =~ ^[1-9][0-9]{0,9}$ ]] &&
+actor=$(gh api user --jq .id) &&
+sha=$(gh api "repos/$repo/pulls/$pr" | jq -er --arg actor "$actor" --arg repo "$repo" '
+  select((.user.id | tostring) == $actor and .state == "open" and .draft == false
+         and .head.repo.full_name == $repo and .base.ref == "main") | .head.sha') &&
+[[ $sha =~ ^[0-9a-f]{40}$ ]] &&
+gh workflow run open-staged-pr.yml --repo "$repo" --ref main \
+  -f "stage_branch=refs/pull/$pr/head" -f "stage_sha=$sha" -f "title=Review handoff for #$pr"
+```
+
+After a successful CLI dispatch and run, verify the review URL in the same shell.
+
+```bash
+branch=decider/pr-$pr
+[[ $(gh api "repos/$repo/pulls/$pr" --jq .head.sha) == "$sha" ]] &&
+gh api --method GET "repos/$repo/pulls" -f state=all -f "head=closure-labs:$branch" |
+  jq -er --arg branch "$branch" --arg sha "$sha" --arg repo "$repo" '
+    select(length == 1) | .[0] | select(.state == "open" and .draft == false
+      and .user.login == "cl-decider[bot]" and .user.id == 344936881 and .user.type == "Bot"
+      and .base.ref == "main" and .head.repo.full_name == $repo
+      and .head.ref == $branch and .head.sha == $sha) | .html_url'
+```
+
+The reserved selector verifies an existing PR using GitHub metadata on
+protected `main`. The handoff never runs proposed code or grants workflow
+write access. Staging still rejects workflow edits because a staging branch
+alone cannot establish PR ownership or review history. On HTTP 403, an orphan
+branch or a verification mismatch, stop and inspect the run, branch and PRs.
+Do not repeat the dispatch or overwrite the branch.
+
+The source PR stays open. Reviews do not transfer. GitHub still enforces
+independent code-owner review, last-push and attribution rules, required checks
+and the merge queue. A handoff cannot guarantee the original author is eligible
+to approve.
 
 ## Security inventory review
 
