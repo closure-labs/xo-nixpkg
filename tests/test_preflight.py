@@ -84,7 +84,7 @@ class PreflightTests(unittest.TestCase):
         os.environ['GITHUB_OUTPUT'] = str(self.output)
         self.item = {'storePath': '/nix/store/' + '1' * 32 + '-xo', 'derivation': '/nix/store/' + '2' * 32 + '-xo.drv'}
         self.nar_hash = 'sha256-' + 'A' * 43 + '='
-        self.identify = self.patch(patch.object(reuse, 'identity', return_value=self.item))
+        self.identify = self.patch(patch.object(reuse, 'identities', return_value={'xo-latest': self.item}))
         self.native.side_effect = lambda env, *args: json.dumps({self.item['storePath']: {'narHash': self.nar_hash}}) if args[0] == 'path-info' else ''
         def build(arguments, **kwargs):
             self.run_plan(arguments, **kwargs)
@@ -203,7 +203,8 @@ class PreflightTests(unittest.TestCase):
                     with patch.object(reuse, 'git', side_effect=changed), self.assertRaisesRegex(ValueError, 'Built checkout differs'):
                         reuse.validate(self.candidate, self.controller, self.evidence, phase='runtime', preflight=self.evidence)
                 else:
-                    with patch.object(reuse, 'identity', return_value=dict(self.item, storePath='/nix/store/' + '3' * 32 + '-other')), self.assertRaisesRegex(ValueError, 'Built/evaluated output mismatch'):
+                    wrong = dict(self.item, storePath='/nix/store/' + '3' * 32 + '-other')
+                    with patch.object(reuse, 'identities', return_value={'xo-latest': wrong}), self.assertRaisesRegex(ValueError, 'Built/evaluated output mismatch'):
                         reuse.validate(self.candidate, self.controller, self.evidence, phase='runtime', preflight=self.evidence)
                 self.exporter.assert_not_called()
                 self.assertFalse((self.evidence / 'reuse-receipt/receipt.json').exists())
