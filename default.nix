@@ -126,6 +126,88 @@ let
   yarnConfigHook' = yarnConfigHook.override {
     yarn = yarn';
   };
+
+  yarnInputs = [
+    writableTmpDirAsHomeHook
+    yarn'
+    yarnConfigHook'
+    runtimeNode.nodejs
+  ];
+  nativeBuildTools = yarnInputs ++ [
+    python3
+    node-gyp
+    pkg-config
+  ];
+  nativeLibraries = [
+    # Upstream fuse-native 2.2.6 requires the FUSE 2 ABI; never pkgs.fuse
+    # (which now denotes FUSE 3). This dependency is scoped to XO only.
+    fuse2
+    zlib
+    libpng
+    stdenv.cc.cc.lib
+  ];
+  buildEnvironment = {
+    HUSKY = "0";
+    CI = "1";
+    DO_NOT_TRACK = "1";
+    SCARF_ANALYTICS = "false";
+    TURBO_TELEMETRY_DISABLED = "1";
+    YARN_PRODUCTION = "false";
+    NPM_CONFIG_PRODUCTION = "false";
+    npm_config_nodedir = "${runtimeNode.nodejs}";
+    npm_config_node_gyp = "${node-gyp}/bin/node-gyp";
+    npm_config_python = "${python3}/bin/python3";
+    LD_LIBRARY_PATH = lib.makeLibraryPath [ fuse2 ];
+  };
+
+  # Keep the native build and the shipped JS loader on the same FUSE 2 ABI.
+  patchFuse = ''
+    if [ -f node_modules/fuse-shared-library-linux/index.js ]; then
+      node -e '
+    const fs = require("node:fs")
+    const q = String.fromCharCode(39)
+
+    const file = "node_modules/fuse-shared-library-linux/index.js"
+    let source = fs.readFileSync(file, "utf8")
+
+    function replace(needle, replacement) {
+      if (!source.includes(needle)) {
+        throw new Error("cannot find expected fuse-shared-library-linux text: " + needle)
+      }
+      source = source.replace(needle, replacement)
+    }
+
+    replace(
+      "const FUSE = path.join(__dirname, " + q + "libfuse" + q + ")",
+      "const FUSE = " + q + "${lib.getBin fuse2}" + q
+    )
+    replace(
+      "const lib = path.join(FUSE, " + q + "lib/libfuse.so" + q + ")",
+      "const lib = " + q + "${lib.getLib fuse2}/lib/libfuse.so" + q
+    )
+    replace(
+      "const include = path.join(FUSE, " + q + "include" + q + ")",
+      "const include = " + q + "${lib.getDev fuse2}/include/fuse" + q
+    )
+
+    source = source.replace(
+      /function beforeMount \(cb\) {[\s\S]*?\n}\n\nfunction beforeUnmount/,
+      "function beforeMount (cb) {\n  if (!cb) cb = noop\n  process.nextTick(cb)\n}\n\nfunction beforeUnmount"
+    )
+    source = source.replace(
+      /function configure \(cb\) {[\s\S]*?\n}\n\nfunction isConfigured/,
+      "function configure (cb) {\n  if (!cb) cb = noop\n  process.nextTick(cb)\n}\n\nfunction isConfigured"
+    )
+    source = source.replace(
+      /function isConfigured \(cb\) {[\s\S]*?\n}\n\nfunction runAll/,
+      "function isConfigured (cb) {\n  process.nextTick(cb, null, true)\n}\n\nfunction runAll"
+    )
+
+    fs.writeFileSync(file, source)
+    '
+    fi
+  '';
+
 in
 assert lib.assertMsg (lib.versions.major fuse2.version == "2")
   "XO upstream fuse-native requires the explicit FUSE 2 compatibility dependency";
@@ -133,6 +215,103 @@ stdenv.mkDerivation (
   finalAttrs:
   let
     platformTools = mkPlatformTools finalAttrs.yarnOfflineCache;
+
+    # Project only the documentation subtree out of the locked flake input.
+    # Application-only edits should leave the docs path and search ID unchanged.
+    docsSource = builtins.path {
+      path = "${finalAttrs.src}/docs";
+      name = "xo-docs-source";
+    };
+    embeddedDocs = stdenv.mkDerivation {
+      name = "xo-embedded-docs";
+      src = docsSource;
+      nativeBuildInputs = yarnInputs;
+      yarnOfflineCache = finalAttrs.docsYarnOfflineCache;
+      env = {
+        CI = "1";
+        DO_NOT_TRACK = "1";
+        SCARF_ANALYTICS = "false";
+      };
+      postPatch = ''
+        cp ${finalAttrs.docsYarnOfflineCache}/yarn.lock yarn.lock
+      '';
+      buildPhase = ''
+        runHook preBuild
+        echo '792c072bf2923791252b10c3dfc9dd6eee5cbd85d80429143fcdd433ef7bad1c  node_modules/docusaurus-lunr-search/src/index.js' | sha256sum --check --status
+        patch --batch --fuzz=0 -p1 -d node_modules/docusaurus-lunr-search < ${./nix/patches/docusaurus-lunr-search-reproducible.patch}
+        # Rehash the docs output identity so the copied HTML cannot create
+        # a runtime reference to another copy of all documentation.
+        # Map hex e to g to fit the search plugin's Nix alphabet.
+        XO_DOCS_BUILD_ID="$(printf '%s' "$out" | sha256sum | cut -c1-32 | tr e g)"
+        export XO_DOCS_BUILD_ID
+        yarn --offline run build:xo-server
+        runHook postBuild
+      '';
+      installPhase = ''
+        runHook preInstall
+        test -s build-embed/index.html
+        mkdir -p "$out"
+        cp -a build-embed "$out/"
+        runHook postInstall
+      '';
+    };
+
+    # The native dependency graph depends on the normalized lock, root Yarn
+    # resolutions and toolchain, independently of application/release metadata.
+    resolutions = (builtins.fromJSON (builtins.readFile "${finalAttrs.src}/package.json")).resolutions or { };
+    nativeAddons = stdenv.mkDerivation {
+      name = "xo-native-addons";
+      dontUnpack = true;
+      nativeBuildInputs = nativeBuildTools;
+      buildInputs = nativeLibraries;
+      inherit (finalAttrs) yarnOfflineCache disallowedRequisites;
+      env = buildEnvironment;
+      preConfigure = ''
+        install -m644 "$yarnOfflineCache/yarn.lock" yarn.lock
+        python3 ${./nix/native-addon-manifest.py} yarn.lock ${lib.escapeShellArg (builtins.toJSON resolutions)} > package.json
+      '';
+      buildPhase = ''
+        runHook preBuild
+        ${patchFuse}
+        node_gyp_build="$PWD/node_modules/.bin/node-gyp-build"
+        if [ ! -x "$node_gyp_build" ]; then
+          echo "ERROR: Cannot find node-gyp-build in node_modules/.bin" >&2
+          exit 1
+        fi
+
+        rebuildNodeModuleFromSource() {
+          local modulePath="$1"
+          test -d "$modulePath" && test ! -L "$modulePath" || exit 1
+
+          echo "rebuilding $modulePath from source"
+          (
+            cd "$modulePath"
+            rm -rf build
+            npm_config_build_from_source=true \
+            npm_config_nodedir="${runtimeNode.nodejs}" \
+            npm_config_node_gyp="${node-gyp}/bin/node-gyp" \
+            npm_config_python="${python3}/bin/python3" \
+              "$node_gyp_build"
+          )
+        }
+
+        rebuildNodeModuleFromSource node_modules/fuse-native
+        rebuildNodeModuleFromSource node_modules/argon2
+        rebuildNodeModuleFromSource node_modules/leveldown
+        rm -rf node_modules/fuse-native/build/Release/{.deps,build,obj.target}
+        rm -f node_modules/fuse-native/build/Release/libfuse.so
+        python3 ${./nix/cleanup-native-build-metadata.py} "$PWD"
+        runHook postBuild
+      '';
+      installPhase = ''
+        runHook preInstall
+        for name in argon2 fuse-native leveldown; do
+          mkdir -p "$out/$name"
+          cp -a "node_modules/$name/"{package.json,build} "$out/$name/"
+        done
+        runHook postInstall
+      '';
+    };
   in
   {
     pname = "xen-orchestra-ce";
@@ -142,12 +321,15 @@ stdenv.mkDerivation (
     src = source;
 
     yarnOfflineCache = fetchNormalizedYarnDeps {
-      yarnLock = "${finalAttrs.src}/yarn.lock";
+      yarnLock = builtins.path {
+        name = "xo-yarn.lock";
+        path = "${finalAttrs.src}/yarn.lock";
+      };
       hash = yarnHash;
     };
 
     docsYarnOfflineCache = fetchYarnDeps {
-      yarnLock = "${finalAttrs.src}/docs/yarn.lock";
+      yarnLock = "${docsSource}/yarn.lock";
       hash = docsYarnHash;
     };
 
@@ -157,31 +339,13 @@ stdenv.mkDerivation (
       ./nix/patches/xo-server-generation-config.patch
     ];
 
-    nativeBuildInputs = [
-      writableTmpDirAsHomeHook
-      yarn'
-      yarnConfigHook'
-      runtimeNode.nodejs
-      python3
-      node-gyp
-      pkg-config
-      makeWrapper
-    ]
-    ++ lib.optionals (platformTools ? esbuild) [
-      platformTools.esbuild
-    ]
-    ++ lib.optionals (platformTools ? turbo) [
-      platformTools.turbo
-    ];
+    nativeBuildInputs =
+      nativeBuildTools
+      ++ [ makeWrapper ]
+      ++ lib.optionals (platformTools ? esbuild) [ platformTools.esbuild ]
+      ++ lib.optionals (platformTools ? turbo) [ platformTools.turbo ];
 
-    buildInputs = [
-      # Upstream fuse-native 2.2.6 requires the FUSE 2 ABI; never pkgs.fuse
-      # (which now denotes FUSE 3). This dependency is scoped to XO only.
-      fuse2
-      zlib
-      libpng
-      stdenv.cc.cc.lib
-    ];
+    buildInputs = nativeLibraries;
 
     # Generated node-gyp metadata must not retain its build-only toolchain.
     disallowedRequisites = [
@@ -189,25 +353,14 @@ stdenv.mkDerivation (
       node-gyp
     ];
 
-    env = {
-      HUSKY = "0";
-      CI = "1";
-      DO_NOT_TRACK = "1";
-      SCARF_ANALYTICS = "false";
-      TURBO_TELEMETRY_DISABLED = "1";
-      YARN_PRODUCTION = "false";
-      NPM_CONFIG_PRODUCTION = "false";
-      npm_config_nodedir = "${runtimeNode.nodejs}";
-      npm_config_node_gyp = "${node-gyp}/bin/node-gyp";
-      npm_config_python = "${python3}/bin/python3";
-      LD_LIBRARY_PATH = lib.makeLibraryPath [ fuse2 ];
-    }
-    // lib.optionalAttrs (platformTools ? esbuild) {
-      ESBUILD_BINARY_PATH = "${platformTools.esbuild}/bin/esbuild";
-    }
-    // lib.optionalAttrs (platformTools ? turbo) {
-      TURBO_BINARY_PATH = "${platformTools.turbo}/bin/turbo";
-    };
+    env =
+      buildEnvironment
+      // lib.optionalAttrs (platformTools ? esbuild) {
+        ESBUILD_BINARY_PATH = "${platformTools.esbuild}/bin/esbuild";
+      }
+      // lib.optionalAttrs (platformTools ? turbo) {
+        TURBO_BINARY_PATH = "${platformTools.turbo}/bin/turbo";
+      };
 
     postPatch = ''
       cp ${./nix/isolated-file-restore.mjs} @xen-orchestra/backups/_isolatedFileRestore.mjs
@@ -215,7 +368,6 @@ stdenv.mkDerivation (
       # Keep yarnConfigHook's source/cache lockfile validation aligned with the
       # normalized tarball checksums above.
       cp ${finalAttrs.yarnOfflineCache}/yarn.lock yarn.lock
-      cp ${finalAttrs.docsYarnOfflineCache}/yarn.lock docs/yarn.lock
 
       # Build the root workspaces and documentation from their independent
       # Yarn lockfiles/caches.
@@ -244,149 +396,60 @@ stdenv.mkDerivation (
     '';
 
     preBuild = ''
-              set -euo pipefail
+      set -euo pipefail
 
-              # Preserve concurrency for metadata reads, then emit sorted module records.
-              head -n1 node_modules/index-modules/index.js | grep -Eq '^#!/(usr/bin/env node|nix/store/[0123456789abcdfghijklmnpqrsvwxyz]{32}-[A-Za-z0-9._+-]+/bin/node)$'
-              tail -n+2 node_modules/index-modules/index.js | sha256sum | grep -q '^014a05f3a78fee6bf5f7f01acc181222268bc39bea3da3bbd19a831b9aa93970  -$'
-              patch --batch --fuzz=0 -p1 -d node_modules/index-modules < ${./nix/patches/index-modules-deterministic.patch}
+      # Preserve concurrency for metadata reads, then emit sorted module records.
+      head -n1 node_modules/index-modules/index.js | grep -Eq '^#!/(usr/bin/env node|nix/store/[0123456789abcdfghijklmnpqrsvwxyz]{32}-[A-Za-z0-9._+-]+/bin/node)$'
+      tail -n+2 node_modules/index-modules/index.js | sha256sum | grep -q '^014a05f3a78fee6bf5f7f01acc181222268bc39bea3da3bbd19a831b9aa93970  -$'
+      patch --batch --fuzz=0 -p1 -d node_modules/index-modules < ${./nix/patches/index-modules-deterministic.patch}
 
-              vue_tsc_target="$(readlink -f node_modules/.bin/vue-tsc 2>/dev/null || true)"
-              if [ -z "$vue_tsc_target" ]; then
-                echo "ERROR: Cannot find vue-tsc in node_modules/.bin" >&2
-                exit 1
-              fi
+      vue_tsc_target="$(readlink -f node_modules/.bin/vue-tsc 2>/dev/null || true)"
+      if [ -z "$vue_tsc_target" ]; then
+        echo "ERROR: Cannot find vue-tsc in node_modules/.bin" >&2
+        exit 1
+      fi
 
-              mkdir -p @xen-orchestra/web/node_modules/.bin
-              rm -f @xen-orchestra/web/node_modules/.bin/vue-tsc
-              makeWrapper ${runtimeNode.nodejs}/bin/node @xen-orchestra/web/node_modules/.bin/vue-tsc \
-                --add-flags "$vue_tsc_target"
+      mkdir -p @xen-orchestra/web/node_modules/.bin
+      rm -f @xen-orchestra/web/node_modules/.bin/vue-tsc
+      makeWrapper ${runtimeNode.nodejs}/bin/node @xen-orchestra/web/node_modules/.bin/vue-tsc \
+        --add-flags "$vue_tsc_target"
 
-          if [ -f node_modules/fuse-shared-library-linux/index.js ]; then
-            node -e '
-          const fs = require("node:fs")
-          const q = String.fromCharCode(39)
+      ${lib.optionalString (platformTools ? rollupNative) ''
+        if [ -d node_modules/rollup/dist ]; then
+          cp ${platformTools.rollupNative}/rollup.${platformTools.rollupPackageBase}.node \
+            node_modules/rollup/dist/
+        fi
+      ''}
 
-          const file = "node_modules/fuse-shared-library-linux/index.js"
-          let source = fs.readFileSync(file, "utf8")
-
-          function replace(needle, replacement) {
-            if (!source.includes(needle)) {
-              throw new Error("cannot find expected fuse-shared-library-linux text: " + needle)
-            }
-            source = source.replace(needle, replacement)
-          }
-
-          replace(
-            "const FUSE = path.join(__dirname, " + q + "libfuse" + q + ")",
-            "const FUSE = " + q + "${lib.getBin fuse2}" + q
-          )
-          replace(
-            "const lib = path.join(FUSE, " + q + "lib/libfuse.so" + q + ")",
-            "const lib = " + q + "${lib.getLib fuse2}/lib/libfuse.so" + q
-          )
-          replace(
-            "const include = path.join(FUSE, " + q + "include" + q + ")",
-            "const include = " + q + "${lib.getDev fuse2}/include/fuse" + q
-          )
-
-          source = source.replace(
-            /function beforeMount \(cb\) {[\s\S]*?\n}\n\nfunction beforeUnmount/,
-            "function beforeMount (cb) {\n  if (!cb) cb = noop\n  process.nextTick(cb)\n}\n\nfunction beforeUnmount"
-          )
-          source = source.replace(
-            /function configure \(cb\) {[\s\S]*?\n}\n\nfunction isConfigured/,
-            "function configure (cb) {\n  if (!cb) cb = noop\n  process.nextTick(cb)\n}\n\nfunction isConfigured"
-          )
-          source = source.replace(
-            /function isConfigured \(cb\) {[\s\S]*?\n}\n\nfunction runAll/,
-            "function isConfigured (cb) {\n  process.nextTick(cb, null, true)\n}\n\nfunction runAll"
-          )
-
-          fs.writeFileSync(file, source)
-          '
-          fi
-
-              ${lib.optionalString (platformTools ? rollupNative) ''
-                if [ -d node_modules/rollup/dist ]; then
-                  cp ${platformTools.rollupNative}/rollup.${platformTools.rollupPackageBase}.node \
-                    node_modules/rollup/dist/
-                fi
-              ''}
-
-              node_gyp_build="$PWD/node_modules/.bin/node-gyp-build"
-              if [ ! -x "$node_gyp_build" ]; then
-                echo "ERROR: Cannot find node-gyp-build in node_modules/.bin" >&2
-                exit 1
-              fi
-
-              rebuildNodeModuleFromSource() {
-                local modulePath="$1"
-                [ -d "$modulePath" ] || return 0
-
-                echo "rebuilding $modulePath from source"
-                (
-                  cd "$modulePath"
-                  rm -rf build
-                  npm_config_build_from_source=true \
-                  npm_config_nodedir="${runtimeNode.nodejs}" \
-                  npm_config_node_gyp="${node-gyp}/bin/node-gyp" \
-                  npm_config_python="${python3}/bin/python3" \
-                    "$node_gyp_build"
-                )
-              }
-
-              rebuildNodeModuleFromSource node_modules/fuse-native
-              rebuildNodeModuleFromSource node_modules/argon2
-              rebuildNodeModuleFromSource node_modules/leveldown
+      ${patchFuse}
+      for name in argon2 fuse-native leveldown; do
+        module="node_modules/$name"
+        built="${nativeAddons}/$name"
+        test -d "$module" && test ! -L "$module" || exit 1
+        cmp "$module/package.json" "$built/package.json"
+        rm -rf "$module/build"
+        cp -a "$built/build" "$module/"
+        chmod -R u+w "$module/build"
+      done
 
       rm -rf \
         node_modules/argon2/prebuilds \
-        node_modules/fuse-native/build/Release/.deps \
-        node_modules/fuse-native/build/Release/build \
-        node_modules/fuse-native/build/Release/obj.target \
         node_modules/fuse-native/prebuilds \
         node_modules/leveldown/prebuilds \
         node_modules/fuse-shared-library-linux*/example/build \
         node_modules/fuse-shared-library-linux*/libfuse
-      rm -f node_modules/fuse-native/build/Release/libfuse.so
 
-              if [ -f node_modules/http-proxy/lib/http-proxy/index.js ] \
-                && grep -q "require('util')._extend" node_modules/http-proxy/lib/http-proxy/index.js; then
-                  substituteInPlace node_modules/http-proxy/lib/http-proxy/index.js \
-                    --replace-fail "extend    = require('util')._extend," \
-                                   "extend    = Object.assign,"
-                fi
-
+      if [ -f node_modules/http-proxy/lib/http-proxy/index.js ] \
+        && grep -q "require('util')._extend" node_modules/http-proxy/lib/http-proxy/index.js; then
+          substituteInPlace node_modules/http-proxy/lib/http-proxy/index.js \
+            --replace-fail "extend    = require('util')._extend," \
+                           "extend    = Object.assign,"
+        fi
     '';
 
     buildPhase = ''
       runHook preBuild
       TURBO_CONCURRENCY=1 yarn --offline run build
-
-      (
-        cd docs
-        export HOME="$(mktemp -d)"
-        yarn config --offline set yarn-offline-mirror "${finalAttrs.docsYarnOfflineCache}"
-        fixup-yarn-lock yarn.lock
-        yarn install \
-          --frozen-lockfile \
-          --force \
-          --production=false \
-          --ignore-engines \
-          --ignore-platform \
-          --ignore-scripts \
-          --no-progress \
-          --non-interactive \
-          --offline
-        patchShebangs node_modules
-        echo '792c072bf2923791252b10c3dfc9dd6eee5cbd85d80429143fcdd433ef7bad1c  node_modules/docusaurus-lunr-search/src/index.js' | sha256sum --check --status
-        patch --batch --fuzz=0 -p1 -d node_modules/docusaurus-lunr-search < ${./nix/patches/docusaurus-lunr-search-reproducible.patch}
-        # A deterministic cache-buster that changes with the package derivation.
-        docs_output_name="''${out##*/}"
-        export XO_DOCS_BUILD_ID="''${docs_output_name%%-*}"
-        yarn --offline run build:xo-server
-      )
 
       runHook postBuild
     '';
@@ -406,7 +469,8 @@ stdenv.mkDerivation (
       done
 
       mkdir -p $out/libexec/xen-orchestra/docs
-      cp -a docs/build-embed $out/libexec/xen-orchestra/docs/
+      cp -a ${embeddedDocs}/build-embed $out/libexec/xen-orchestra/docs/
+      chmod -R u+w "$out/libexec/xen-orchestra/docs/build-embed"
 
       # Turbo task logs contain per-build timing/cache state and have no runtime role.
       bash ${./nix/cleanup-turbo-logs.sh} "$out/libexec/xen-orchestra"
@@ -520,10 +584,11 @@ stdenv.mkDerivation (
 
     preFixup = ''
       find "$out/libexec/xen-orchestra" -xtype l -delete || true
+      source ${./nix/strip-exclusions.sh}
     '';
 
     passthru = {
-      inherit channel sourceRev;
+      inherit channel sourceRev embeddedDocs nativeAddons;
       inherit (runtimeNode) nodejs openssl;
       nixGenerationConfigVersion = 1;
       updateScript = ./scripts/update.sh;

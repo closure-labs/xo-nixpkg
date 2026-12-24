@@ -46,6 +46,7 @@ let
   checks = {
     native-runtime-cleanup = mkCheck "native-runtime-cleanup" [ pkgs.python3 ] ''
       PYTHONDONTWRITEBYTECODE=1 python3 source/tests/native-runtime-cleanup.py
+      bash source/tests/strip-exclusions.sh ${pkgs.path + "/pkgs/build-support/setup-hooks/strip.sh"}
     '';
 
     yarn-cache-fixtures =
