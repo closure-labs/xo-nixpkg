@@ -1,5 +1,82 @@
 {
   "productHash": "f60eca6acc5cf45a364a8d80956d2253613d9b8cc6860ec4f789185a4d1ee841",
-  "schema": 1,
-  "steps": []
+  "receipts": {
+    "cache": {
+      "destination": "cache",
+      "expected": {
+        "/nix/store/5bnh36zzm8100n7p752fiycsgb99f9qc-xen-orchestra-ce-6.11.0": "sha256-vyp7ukP2M22CRMDfmQWI8dRDkyO5G2TxVHSovBVZqI4=",
+        "/nix/store/c7dyysbpfh2rjfjjr1n0kd39qqraasxx-xen-orchestra-ce-unstable-2026-12-16": "sha256-9ZhChx2toJVKttsYdfX/ppAG3mA23phODYbgqm2QWbg=",
+        "/nix/store/m7f025z2g36pg8z6hpc2qlj5azi1f9ka-xo-rolling-supply-protector-unstable-2026-12-16": "sha256-6dgAKxXEbQoRCWERt34GjsI6wbPsRpsntTKysQ+o11o=",
+        "/nix/store/pa0k6vpv9kl2zjcgb88sj918bzyaqk1q-xen-orchestra-ce-6.12.0": "sha256-Is9KoKHQ8Hajb3PZ+IQswW2acAHBKNk9/AbzyLYL18k=",
+        "/nix/store/pxmqf9c1c5lx5lh7y4kk7y7b808jai2d-xo-latest-supply-protector-6.12.0": "sha256-K+vpaDNeOATf1yVjWe2xFb9xVzV/2rt1LN4BjEAzBX8=",
+        "/nix/store/q1s0vraa66w6f9cwzllzrmc8sg86pz5s-xo-nixpkg-automation-runtime-0.10.6": "sha256-A6CmIRQcIypsWs685jIaJYpE/NXx7Ga2IVyKVpGRQGo=",
+        "/nix/store/wysbkkg6nikw786bng3qw4lz36q9bpg8-xo-stable-supply-protector-6.11.0": "sha256-Bcu0jDVWDZpfX8OaGKCDlPxYh1qPsfN3zK+eYPqkaUk=",
+        "/nix/store/yps13s30b3cv1vwky4af4f267ykjgky5-libvhdi-20260901": "sha256-gJaJaoNjC6DjhW6W+8tueTAfMnDU8U4vSlXSHPsCX7g="
+      },
+      "observed": {
+        "/nix/store/5bnh36zzm8100n7p752fiycsgb99f9qc-xen-orchestra-ce-6.11.0": "sha256-vyp7ukP2M22CRMDfmQWI8dRDkyO5G2TxVHSovBVZqI4=",
+        "/nix/store/c7dyysbpfh2rjfjjr1n0kd39qqraasxx-xen-orchestra-ce-unstable-2026-12-16": "sha256-9ZhChx2toJVKttsYdfX/ppAG3mA23phODYbgqm2QWbg=",
+        "/nix/store/m7f025z2g36pg8z6hpc2qlj5azi1f9ka-xo-rolling-supply-protector-unstable-2026-12-16": "sha256-6dgAKxXEbQoRCWERt34GjsI6wbPsRpsntTKysQ+o11o=",
+        "/nix/store/pa0k6vpv9kl2zjcgb88sj918bzyaqk1q-xen-orchestra-ce-6.12.0": "sha256-Is9KoKHQ8Hajb3PZ+IQswW2acAHBKNk9/AbzyLYL18k=",
+        "/nix/store/pxmqf9c1c5lx5lh7y4kk7y7b808jai2d-xo-latest-supply-protector-6.12.0": "sha256-K+vpaDNeOATf1yVjWe2xFb9xVzV/2rt1LN4BjEAzBX8=",
+        "/nix/store/q1s0vraa66w6f9cwzllzrmc8sg86pz5s-xo-nixpkg-automation-runtime-0.10.6": "sha256-A6CmIRQcIypsWs685jIaJYpE/NXx7Ga2IVyKVpGRQGo=",
+        "/nix/store/wysbkkg6nikw786bng3qw4lz36q9bpg8-xo-stable-supply-protector-6.11.0": "sha256-Bcu0jDVWDZpfX8OaGKCDlPxYh1qPsfN3zK+eYPqkaUk=",
+        "/nix/store/yps13s30b3cv1vwky4af4f267ykjgky5-libvhdi-20260901": "sha256-gJaJaoNjC6DjhW6W+8tueTAfMnDU8U4vSlXSHPsCX7g="
+      },
+      "productHash": "f60eca6acc5cf45a364a8d80956d2253613d9b8cc6860ec4f789185a4d1ee841",
+      "schema": 1,
+      "status": "verified",
+      "verifiedAt": "2026-12-24T05:45:48.548330+00:00",
+      "verifier": "b7573547249bb8fc7359d29ebaea7dfab5f6d67f8c74361ce6eb1cf277fcd187"
+    }
+  },
+  "schema": 2,
+  "steps": [
+    {
+      "identity": {
+        "products": {
+          "libvhdi": {
+            "narHash": "sha256-gJaJaoNjC6DjhW6W+8tueTAfMnDU8U4vSlXSHPsCX7g=",
+            "storePath": "/nix/store/yps13s30b3cv1vwky4af4f267ykjgky5-libvhdi-20260901"
+          },
+          "xo-latest": {
+            "narHash": "sha256-Is9KoKHQ8Hajb3PZ+IQswW2acAHBKNk9/AbzyLYL18k=",
+            "storePath": "/nix/store/pa0k6vpv9kl2zjcgb88sj918bzyaqk1q-xen-orchestra-ce-6.12.0"
+          },
+          "xo-rolling": {
+            "narHash": "sha256-9ZhChx2toJVKttsYdfX/ppAG3mA23phODYbgqm2QWbg=",
+            "storePath": "/nix/store/c7dyysbpfh2rjfjjr1n0kd39qqraasxx-xen-orchestra-ce-unstable-2026-12-16"
+          },
+          "xo-stable": {
+            "narHash": "sha256-vyp7ukP2M22CRMDfmQWI8dRDkyO5G2TxVHSovBVZqI4=",
+            "storePath": "/nix/store/5bnh36zzm8100n7p752fiycsgb99f9qc-xen-orchestra-ce-6.11.0"
+          }
+        },
+        "roots": {
+          "automation-runtime": {
+            "narHash": "sha256-A6CmIRQcIypsWs685jIaJYpE/NXx7Ga2IVyKVpGRQGo=",
+            "profile": "xo-latest",
+            "storePath": "/nix/store/q1s0vraa66w6f9cwzllzrmc8sg86pz5s-xo-nixpkg-automation-runtime-0.10.6"
+          },
+          "supply-protector-latest": {
+            "narHash": "sha256-K+vpaDNeOATf1yVjWe2xFb9xVzV/2rt1LN4BjEAzBX8=",
+            "profile": "xo-latest",
+            "storePath": "/nix/store/pxmqf9c1c5lx5lh7y4kk7y7b808jai2d-xo-latest-supply-protector-6.12.0"
+          },
+          "supply-protector-rolling": {
+            "narHash": "sha256-6dgAKxXEbQoRCWERt34GjsI6wbPsRpsntTKysQ+o11o=",
+            "profile": "xo-rolling",
+            "storePath": "/nix/store/m7f025z2g36pg8z6hpc2qlj5azi1f9ka-xo-rolling-supply-protector-unstable-2026-12-16"
+          },
+          "supply-protector-stable": {
+            "narHash": "sha256-Bcu0jDVWDZpfX8OaGKCDlPxYh1qPsfN3zK+eYPqkaUk=",
+            "profile": "xo-stable",
+            "storePath": "/nix/store/wysbkkg6nikw786bng3qw4lz36q9bpg8-xo-stable-supply-protector-6.11.0"
+          }
+        }
+      },
+      "name": "cache",
+      "state": "complete"
+    }
+  ]
 }
