@@ -290,9 +290,13 @@ class PreflightTests(unittest.TestCase):
         self.assertFalse((self.evidence / 'preflight-binding.json').exists())
 
 
-    def test_docs_only_still_requires_pure_security_fixtures_without_observer_authority(self):
+    def test_empty_plan_still_requires_pure_security_fixtures_without_observer_authority(self):
         os.environ['PREPARED_CI_WORKFLOW'] = json.dumps({'jobs': {'validate': {'enabled': False, 'plan': None}}})
         self.preflight()
+        self.assertTrue(any(call.args[-1].endswith('#lib.ciSecurityFixtures.x86_64-linux')
+                            for call in self.native.call_args_list))
+        self.assertTrue(any(call.args[1:4] == ('flake', 'check', '--no-build')
+                            for call in self.native.call_args_list))
         self.runner.assert_not_called()
         self.scan.assert_not_called()
         reuse.verify_preflight(self.evidence, self.candidate, self.controller, None, [])

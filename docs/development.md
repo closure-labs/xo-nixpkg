@@ -144,6 +144,14 @@ including side histories and explicit merge diffs. It is read-only and executes
 no repository scripts. The **Repository preflight** job owns pure fixtures and
 selected preflight targets; runtime keeps the same run/attempt-bound evidence.
 
+For a change confined to `.github/release-request.json`, mandatory preflight
+already checks the actual file against the publication policy, product digest
+and complete finding counts in `tests/test_native_approvals.py`. Removal is
+allowed for revocation. No extra shell, Yarn or mock release fixtures apply to
+this data file, so the runtime job has no plan. Other files in a mixed change
+still select their own checks. Native review and publication independently
+verify the qualified product before signing.
+
 Daily/manual full-history scans are visible unresolved debt, not a release blocker
 or evidence that historical secrets are absent. No files, commits or findings are
 baselined away. Publication requires a successful exact-source merge-group scanner

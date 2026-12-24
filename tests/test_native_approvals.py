@@ -384,7 +384,8 @@ class ReleaseRequest(unittest.TestCase):
     def test_repository_request_is_valid_when_present(self):
         policy = native.policy(ROOT / native.POLICY)
         path = ROOT / policy['releaseRequestPath']
-        if path.exists():
+        # A reviewed deletion revokes a request. A broken link is still an entry.
+        if path.exists() or path.is_symlink():
             native.read_request(policy, path)
 
     def test_qualification_never_rebuilds_for_a_release_request_alone(self):
