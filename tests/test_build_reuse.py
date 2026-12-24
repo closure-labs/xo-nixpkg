@@ -448,7 +448,7 @@ class RestoreTests(ReuseFixture):
         patch.object(reuse, 'git', return_value=TREE).start()
         self.evaluated = {key: value for key, value in self.receipt['outputs']['xo-latest'].items()
                           if key != 'narHash'}
-        patch.object(reuse, 'identity', side_effect=lambda *_: copy.deepcopy(self.evaluated)).start()
+        self.evaluate = patch.object(reuse, 'identity', side_effect=lambda *_: copy.deepcopy(self.evaluated)).start()
         self.native = patch.object(reuse, 'nix', return_value='').start()
         self.attestation = patch.object(reuse, 'verify_attestation').start()
         self.transport = Mock()
@@ -500,9 +500,51 @@ class RestoreTests(ReuseFixture):
         self.assertEqual(len(calls.call_args_list), 1)
         self.assertIn('/actions/workflows/ci.yml/runs?', calls.call_args.args[0])
         self.assertEqual(digests.call_count, 1)
+        self.evaluate.assert_not_called()
         self.download.assert_not_called()
         self.attestation.assert_not_called()
         self.transport.restore.assert_not_called()
+
+    def test_unrelated_queue_and_manual_trees_need_no_artifacts_or_nix_evaluations(self):
+        self.runs = [dict(self.run, id=i + 1, event=('merge_group' if i % 2 else 'workflow_dispatch'),
+                          head_commit={'id': self.run['head_sha'], 'tree_id': 'f' * 40}) for i in range(30)]
+        with patch.object(reuse, 'api', side_effect=self.api) as calls:
+            result = self.restore()
+        self.assertEqual(result['status'], 'miss')
+        self.assertFalse(result['authorityClaim'])
+        self.assertEqual(calls.call_count, 1)
+        self.evaluate.assert_not_called()
+        self.download.assert_not_called()
+        self.transport.restore.assert_not_called()
+
+    def test_pr_head_tree_does_not_identify_the_built_merge(self):
+        self.run['head_commit'] = {'id': self.run['head_sha'], 'tree_id': 'f' * 40}
+        self.assertEqual(self.restore()['status'], 'hit')
+        self.attestation.assert_called_once()
+        self.evaluate.assert_called_once()
+        self.transport.restore.assert_called_once()
+        self.native.assert_called_once()
+
+    def test_same_tree_and_incomplete_run_metadata_cannot_bypass_authentication(self):
+        self.queue_candidate()
+        self.attestation.side_effect = ValueError('signature invalid')
+        commits = [None, {}, {'id': SOURCE, 'tree_id': TREE}, {'id': SOURCE, 'tree_id': 'bad'},
+                   {'id': 'd' * 40, 'tree_id': 'f' * 40}]
+        for commit in commits:
+            self.run['head_commit'] = commit
+            with self.subTest(commit=commit), self.assertRaisesRegex(ValueError, 'signature invalid'):
+                self.restore()
+        self.assertEqual(self.attestation.call_count, len(commits))
+        self.evaluate.assert_not_called()
+        self.transport.restore.assert_not_called()
+
+    def test_only_requested_authenticated_outputs_need_identity_evaluation(self):
+        result = reuse.restore(self.directory / 'candidate', self.controller,
+                               self.directory / 'result.json', list(reuse.ATTRIBUTES))
+        self.assertEqual(result['matchedOutputs'], ['xo-latest'])
+        self.evaluate.assert_called_once()
+        self.assertEqual(self.evaluate.call_args.args[-1], 'xo-latest')
+        self.native.assert_called_once()
 
     def assert_pinned_bash_contract(self, name):
         fixture = ROOT / 'tests/fixtures/reuse' / name

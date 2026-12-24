@@ -55,6 +55,33 @@ jq -e '
   .release.enabled == false
 ' <<<"$docs_plan" >/dev/null
 
+# A failed diff may leave no output or a plausible partial list. Neither
+# proves a docs-only change, even when the event ancestry itself is valid.
+mkdir -p "$temporary/failing-bin"
+export REAL_GIT
+REAL_GIT=$(command -v git)
+printf '#!%s\n' "$(command -v bash)" >"$temporary/failing-bin/git"
+cat >>"$temporary/failing-bin/git" <<'EOF'
+if [[ $3 == diff ]]; then
+  if [[ $PARTIAL == true ]]; then printf 'docs/index.md\0'; fi
+  exit 128
+fi
+exec "$REAL_GIT" "$@"
+EOF
+chmod +x "$temporary/failing-bin/git"
+jq -n --arg base "$base" --arg head "$docs_head" \
+  '{pull_request:{base:{sha:$base}},merge_group:{base_sha:$base,head_sha:$head}}' >"$temporary/event.json"
+for event in pull_request merge_group; do
+  for partial in true false; do
+    failed_plan=$(PATH="$temporary/failing-bin:$PATH" PARTIAL=$partial classify "$event" refs/pull/1/merge "$docs_head")
+    jq -e --slurpfile contract "$root/ci/classifier.json" '
+      .classification.mode == "full" and
+      .jobs.validate.enabled and
+      .jobs.validate.plan.targets == [$contract[0].validationTargets[] | del(.requires)]
+    ' <<<"$failed_plan" >/dev/null
+  done
+done
+
 mkdir -p "$fixture/nix"
 printf 'runtime composition\n' >"$fixture/nix/applications.nix"
 git -C "$fixture" add nix/applications.nix

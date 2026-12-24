@@ -23,7 +23,7 @@ class GateOverhead(unittest.TestCase):
 
     def test_existing_verdict_truth_table(self):
         for classify, preflight, enabled, validate in itertools.product(
-                ('success', 'failure'), ('success', 'failure'),
+                ('success', 'failure'), ('success', 'failure', 'skipped', 'cancelled', ''),
                 ('true', 'false'), ('success', 'failure', 'skipped', 'cancelled')):
             expected = (classify == preflight == 'success'
                         and validate == ('success' if enabled == 'true' else 'skipped'))
@@ -34,6 +34,16 @@ class GateOverhead(unittest.TestCase):
                                     capture_output=True, timeout=2)
             self.assertEqual(result.returncode == 0, expected,
                              (classify, preflight, enabled, validate))
+
+    def test_unknown_flags_cannot_authorize_skipped_jobs(self):
+        for flag in ('VALIDATE_ENABLED', 'ATTEST_ENABLED'):
+            env = dict(os.environ, CLASSIFY_RESULT='success', PREFLIGHT_RESULT='success',
+                       VALIDATE_ENABLED='false', VALIDATE_RESULT='skipped',
+                       ATTEST_ENABLED='false', ATTEST_RESULT='skipped')
+            env[flag] = 'unknown'
+            result = subprocess.run(['bash', str(ROOT / 'ci/ci-verdict.sh')], env=env,
+                                    capture_output=True, timeout=2)
+            self.assertNotEqual(result.returncode, 0, flag)
 
     def test_attestation_failure_cancellation_and_unexpected_skip_block_the_gate(self):
         for enabled, result in itertools.product(('true', 'false'), ('success', 'failure', 'skipped', 'cancelled', '')):
