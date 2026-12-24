@@ -144,6 +144,14 @@ including side histories and explicit merge diffs. It is read-only and executes
 no repository scripts. The **Repository preflight** job owns pure fixtures and
 selected preflight targets; runtime keeps the same run/attempt-bound evidence.
 
+For a change confined to `.github/release-request.json`, mandatory preflight
+already checks the actual file against the publication policy, product digest
+and complete finding counts in `tests/test_native_approvals.py`. Removal is
+allowed for revocation. No extra shell, Yarn or mock release fixtures apply to
+this data file, so the runtime job has no plan. Other files in a mixed change
+still select their own checks. Native review and publication independently
+verify the qualified product before signing.
+
 Daily/manual full-history scans are visible unresolved debt, not a release blocker
 or evidence that historical secrets are absent. No files, commits or findings are
 baselined away. Publication requires a successful exact-source merge-group scanner
@@ -328,6 +336,23 @@ Each channel's `supply-protector` output retains its package closure and
 SPDX, CycloneDX, closure graph, checksums and assertion files.
 
 ## Organization merge queue
+
+Build one queue entry at a time. A speculative second entry has the first
+entry's unmerged commit as its base. CodeQL cannot use that commit as a
+protected main baseline. Within each entry, language analyses and independent
+builds can still run in parallel.
+
+After review, a ruleset administrator should edit the active main ruleset in
+GitHub Settings → Rules → Rulesets. Set merge queue **Build concurrency** to
+`1` (`max_entries_to_build`). Keep all other live protections, including the
+300-minute response timeout. The checked-in examples do not update GitHub.
+Verify the live value with `gh api repos/closure-labs/xo-nixpkg/rules/branches/main --jq '.[] | select(.type=="merge_queue") | .parameters'`.
+
+The new main scan may still be uploading when the next queue scan finishes.
+The gate gives only a missing exact main-tip analysis up to three minutes,
+including requests. Missing candidate uploads, speculative ancestry, failed
+analyses and blocking findings remain failures. If the exact baseline stays
+unavailable, inspect the protected push scan before requeueing.
 
 The public `closure-labs/xo-nixpkg` repository requires GitHub's merge queue.
 Pull requests and synthetic merge groups must pass `CI gate`, and review

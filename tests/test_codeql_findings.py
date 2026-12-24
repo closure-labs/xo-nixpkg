@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Queue checks must reject new findings, incomplete scans and unrelated runs."""
 from copy import deepcopy
+import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 import yaml
 
@@ -110,10 +112,43 @@ class QueueFindings(unittest.TestCase):
                 gate.verify('python', UPLOAD, self.event, 123, 2, self.api, self.read)
             self.candidate = original
 
-    def test_missing_exact_base_does_not_fall_back_to_another_commit(self):
+    @patch.object(gate, 'sleep')
+    def test_missing_exact_base_does_not_fall_back_to_another_commit(self, sleep):
         self.base['commit_sha'] = 'c' * 40
         with self.assertRaisesRegex(ValueError, 'Exact CodeQL analysis unavailable'):
             self.verify()
+        self.assertEqual(sleep.call_count, 5)
+
+    @patch.object(gate, 'sleep')
+    def test_protected_push_can_finish_after_the_queue_upload(self, sleep):
+        exact = self.base
+        self.base = dict(exact, commit_sha='c' * 40)
+        sleep.side_effect = lambda _: setattr(self, 'base', exact)
+        self.assertEqual(self.verify()['baselineAnalysisId'], exact['id'])
+        sleep.assert_called_once()
+
+    @patch.object(gate, 'sleep')
+    def test_no_wait_for_speculative_base_missing_candidate_or_unhealthy_upload(self, sleep):
+        def speculative(endpoint):
+            return {'status': 'behind'} if '/compare/' in endpoint else self.api(endpoint)
+        with self.assertRaisesRegex(ValueError, 'protected main ancestry'):
+            gate.verify('python', UPLOAD, self.event, 123, 2, speculative, self.read)
+        self.base['error'] = 'failed extraction'
+        with self.assertRaisesRegex(ValueError, 'coverage or health'):
+            self.verify()
+        self.candidate['commit_sha'] = BASE
+        with self.assertRaises(gate.AnalysisUnavailable):
+            self.verify()
+        with self.assertRaises(gate.AnalysisUnavailable):
+            gate.protected_baseline(lambda _: [], BASE, 'd' * 40, 'python')
+        sleep.assert_not_called()
+
+    def test_queue_templates_only_build_against_a_merged_base(self):
+        for name in ('main.json', 'sole-review-main.json'):
+            rules = json.loads((ROOT / '.github/rulesets' / name).read_text())['rules']
+            queue, = [r['parameters'] for r in rules if r['type'] == 'merge_queue']
+            self.assertEqual(queue['max_entries_to_build'], 1)
+            self.assertEqual(queue['max_entries_to_merge'], 1)
 
     def test_malformed_or_incomplete_sarif_cannot_look_clean(self):
         record = analysis(count=1)

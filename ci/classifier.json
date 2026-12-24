@@ -169,11 +169,8 @@
   ],
   "pathRules": [
     {
-      "pattern": "^\\.github/release-request\\.json$",
-      "validation": [
-        "repository-policy",
-        "automation-fixtures"
-      ],
+      "pattern": "\\A\\.github/release-request\\.json$(?!\\n)",
+      "validation": [],
       "publication": []
     },
     {

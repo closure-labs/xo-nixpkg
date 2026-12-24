@@ -141,15 +141,50 @@ def nix(environment, *args):
     return command(nix_arguments(*args), env=environment)
 
 
-def identity(candidate, environment, name):
-    attribute = 'packages.x86_64-linux.' + ATTRIBUTES[name]
-    result = json.loads(nix(environment, 'eval', '--json', '--no-write-lock-file',
-                            'git+file://' + str(candidate) + '#' + attribute,
-                            '--apply', 'p: { storePath = p.outPath; derivation = p.drvPath; }'))
-    require(set(result) == {'storePath', 'derivation'} and STORE.fullmatch(result['storePath'])
-            and STORE.fullmatch(result['derivation']) and result['derivation'].endswith('.drv'),
-            'Invalid evaluated output identity')
-    return dict(result, attribute=attribute)
+def identities(candidate, environment, names):
+    """Evaluate exactly the requested packages together in the protected evaluator."""
+    if not names:
+        return {}
+    require(len(names) == len(set(names)) and set(names) <= ATTRIBUTES.keys(), 'Unknown or duplicate output')
+    # Only trusted constant attribute names enter the Nix expression.
+    attrs = ' '.join(json.dumps(ATTRIBUTES[name]) for name in names)
+    expression = ('p: builtins.map (a: let pkg = builtins.getAttr a p; in '
+                  '{ storePath = pkg.outPath; derivation = pkg.drvPath; }) [ ' + attrs + ' ]')
+    results = json.loads(nix(environment, 'eval', '--json', '--no-write-lock-file',
+                             'git+file://' + str(candidate) + '#packages.x86_64-linux',
+                             '--apply', expression))
+    require(isinstance(results, list) and len(results) == len(names), 'Incomplete evaluated output identities')
+    outputs = {}
+    for name, item in zip(names, results, strict=True):
+        require(isinstance(item, dict) and set(item) == {'storePath', 'derivation'}
+                and STORE.fullmatch(item['storePath']) and STORE.fullmatch(item['derivation'])
+                and item['derivation'].endswith('.drv'), 'Invalid evaluated output identity')
+        outputs[name] = dict(item, attribute='packages.x86_64-linux.' + ATTRIBUTES[name])
+    return outputs
+
+
+def built_outputs(candidate, environment, results):
+    selected = [item for item in results if item['name'] in ATTRIBUTES]
+    outputs = identities(candidate, environment, [item['name'] for item in selected])
+    if not outputs:
+        return {}
+    for item in selected:
+        require(item['status'] == 'success' and item['outputs'] == [outputs[item['name']]['storePath']],
+                'Built/evaluated output mismatch')
+    paths = sorted({item['storePath'] for item in outputs.values()})
+    metadata = json.loads(nix(environment, 'path-info', '--json', *paths))
+    # Old Nix emits a list. Neither format guarantees the requested order.
+    if isinstance(metadata, list):
+        require(len(metadata) == len(paths), 'Wrong metadata count')
+        metadata = {item['path']: item for item in metadata}
+    require(isinstance(metadata, dict) and set(metadata) == set(paths), 'Unexpected output paths')
+    for item in outputs.values():
+        entry = metadata[item['storePath']]
+        require(isinstance(entry, dict) and entry.get('path', item['storePath']) == item['storePath']
+                and re.fullmatch(r'sha256-[A-Za-z0-9+/]{43}=', entry.get('narHash', '')),
+                'Invalid output metadata')
+        item['narHash'] = entry['narHash']
+    return outputs
 
 
 def transport():
@@ -384,9 +419,11 @@ def restore_available(candidate, controller, output, names, state=None):
             # the original overall budget before downloading any payload.
             matched = []
             operations.DEADLINE.set(preimport_deadline)
-            for name in sorted(set(names) & outputs.keys()):
-                if name not in expected:
-                    expected[name] = identity(candidate, environment, name)
+            requested = sorted(set(names) & outputs.keys())
+            missing = [name for name in requested if name not in expected]
+            if missing:
+                expected.update(identities(candidate, environment, missing))
+            for name in requested:
                 if all(outputs[name][key] == value for key, value in expected[name].items()):
                     matched.append(name)
             if not matched:
@@ -612,16 +649,7 @@ def validate(candidate, controller, evidence, phase='all', preflight=None):
         if not runtime.exists():
             export_profile(evidence, export_requested, 'no-runtime')
             return
-        outputs = {}
-        for result in read_json(runtime)['results']:
-            name = result['name']
-            if name not in ATTRIBUTES:
-                continue
-            item = identity(candidate, environment, name)
-            require(result['status'] == 'success' and result['outputs'] == [item['storePath']], 'Built/evaluated output mismatch')
-            metadata = json.loads(nix(environment, 'path-info', '--json', item['storePath']))
-            metadata = metadata[0] if isinstance(metadata, list) else metadata[item['storePath']]
-            outputs[name] = dict(item, narHash=metadata['narHash'])
+        outputs = built_outputs(candidate, environment, read_json(runtime)['results'])
         if not outputs:
             export_profile(evidence, export_requested, 'no-outputs')
             return
