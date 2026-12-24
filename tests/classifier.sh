@@ -290,4 +290,35 @@ for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra n
   done
 done
 
+# Mandatory pure preflight validates the request itself. An exact data-only
+# change needs no additional fixture builds. Mixed diffs keep their own checks.
+mkdir -p "$fixture/.github"
+jq -e '
+  .pathRules[0].pattern as $request |
+  all([".github/release-request.json.bak", ".github/release-request.json\n",
+       "other\n.github/release-request.json"][]; test($request) | not)
+' "$root/ci/classifier.json" >/dev/null
+parent=$(git -C "$fixture" rev-parse HEAD)
+for path in .github/release-request.json nix/runtime-node.nix; do
+  printf 'fixture\n' >>"$fixture/$path"
+  git -C "$fixture" add "$path"
+  git -C "$fixture" commit -qm release
+  head=$(git -C "$fixture" rev-parse HEAD)
+  jq -n --arg base "$parent" --arg head "$head" \
+    '{pull_request:{base:{sha:$base}},merge_group:{base_sha:$base,head_sha:$head}}' >"$temporary/event.json"
+  for event in pull_request merge_group; do
+    selected=$(classify "$event" refs/pull/9/merge "$head")
+    jq -e --arg path "$path" '
+      .jobs.publish.enabled == false and .release.enabled == false and
+      (if $path == ".github/release-request.json" then
+         .jobs.validate == {enabled:false,plan:null} and .jobs.publish.plan == null
+       else
+         .jobs.validate.enabled and
+         any(.jobs.validate.plan.targets[]; .name == "xo-server-service") and
+         any(.jobs.validate.plan.targets[]; .name == "supply-protector-rolling")
+       end)
+    ' <<<"$selected" >/dev/null
+  done
+done
+
 printf 'Classifier fixtures passed\n'
