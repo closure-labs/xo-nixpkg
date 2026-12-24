@@ -583,7 +583,8 @@ stdenv.mkDerivation (
     '';
 
     preFixup = ''
-      find "$out/libexec/xen-orchestra" -xtype l -delete || true
+      # Check the directory entry first. Only symlinks need a target lookup.
+      find "$out/libexec/xen-orchestra" -type l -xtype l -delete || true
       source ${./nix/strip-exclusions.sh}
     '';
 

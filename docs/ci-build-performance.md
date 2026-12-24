@@ -235,9 +235,12 @@ Different hosted jobs need the corresponding signed cache entries or their own
 builds. These intermediate outputs are build inputs. Splitting them creates no
 new distribution roots or publication permissions.
 
-The package's pre-fixup hook appends static web and source file patterns to
-Nixpkgs' strip exclusions. It leaves native addons, executables, shared objects
-and archives on the standard strip path. To test the selection logic alone,
+Before fixup, the package checks for dangling targets only on symlink entries.
+It extends Nixpkgs' strip exclusions with known source and asset extensions and
+exact names for license files and developer settings. These files remain in the
+installation. A name such as `LICENSE.node`, an extensionless tool such as
+`turbo`, and native libraries and archives still reach the standard hook.
+To test the selection logic alone,
 pass the locked Nixpkgs `pkgs/build-support/setup-hooks/strip.sh` path to
 `bash tests/strip-exclusions.sh`. The native cleanup check does this automatically.
 For a timing comparison, restore identical copies of a single unmodified NAR,
