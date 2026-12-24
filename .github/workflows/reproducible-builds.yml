@@ -6,6 +6,9 @@ on:
       - default.nix
       - nix/patches/**
       - nix/cleanup-turbo-logs.sh
+      - nix/cleanup-native-build-metadata.py
+      - nix/native-addon-manifest.py
+      - nix/strip-exclusions.sh
       - nix/independent-build-proof.py
       - tests/test_independent_build_proof.py
       - .github/workflows/reproducible-builds.yml

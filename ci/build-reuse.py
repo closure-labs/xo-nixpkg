@@ -26,6 +26,7 @@ NO_PR_RECEIPT_WORKFLOWS = frozenset({
     '60131a500c8cf4274142617cc2356d9cba6e288af73c3541c15f989ed3ae7d5b',
     'e87c94f3313406676c6597dae716ba9e5cd0cda406dafcba30c0da0e620388fe',
     '7188f8ae88246f17dc317abade2898bdcef550339702741313db40b277ed7c88',
+    '8e1d6ea2bf2d5e2c4ecb1ebc7ecb780f66c4afb9a7e5775f4a721894cc2561e0',
 })
 SHA = re.compile(r'[a-f0-9]{40}')
 STORE = re.compile(r'/nix/store/[a-z0-9]{32}-[^/\s]+')
@@ -654,7 +655,24 @@ def validate(candidate, controller, evidence, phase='all', preflight=None):
             write_json(evidence / 'preflight-binding.json', dict(
                 preflight_identity(candidate, controller, plan), files=files,
                 securityFixtures='success'))
-            verify_preflight(evidence, candidate, controller, plan, preflight_targets)
+            binding = verify_preflight(evidence, candidate, controller, plan, preflight_targets)
+            if (github_output and binding['repositoryScope']['mode'] == 'introduced'
+                    and targets == preflight_targets):
+                # Only an event-bound, complete protected preflight can omit
+                # the runtime job. Bootstrap and full audit runs stay separate.
+                require(prepared.get('schemaVersion') == 2
+                        and prepared['jobs']['validate'].get('enabled') is bool(targets)
+                        and digest(candidate / WORKFLOW) == binding['workflowSha256'],
+                        'Invalid preflight-only workflow')
+                selected = {target['name'] for target in targets}
+                definitions = {item['name']: item for item in contract['validationTargets']}
+                for target in targets:
+                    definition = definitions.get(target['name'])
+                    require(definition and definition['attribute'] == target['attribute']
+                            and set(definition['requires']) <= selected,
+                            'Incomplete protected preflight selection')
+                with open(github_output, 'a') as stream:
+                    stream.write('completed_plan={runId}/{runAttempt}/{source}/{controller}\n'.format(**binding))
             return
         event = os.environ.get('GITHUB_EVENT_NAME')
         if event not in ('pull_request', 'merge_group', 'workflow_dispatch'):

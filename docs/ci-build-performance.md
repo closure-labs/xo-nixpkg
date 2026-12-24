@@ -83,6 +83,24 @@ If the classification diff fails even after partial output, CI selects the
 full plan. The required gate rejects missing preflight results and malformed
 job flags.
 
+### Keeping validation on one controller revision
+
+Classification resolves the protected checkout once. PRs and queue runs use
+their event base. Scheduled runs and dispatches on main use the event SHA.
+For a dispatch elsewhere, classification resolves protected main separately
+from the candidate. Preflight, runtime and the gate all check out that same
+commit. A missing controller output makes checkout fail.
+
+Only the protected PR or queue preflight can report that it covered the
+entire selection. It runs the security fixtures and flake check, verifies
+the manifest and timings, and checks each selected attribute and dependency
+against the protected classifier. The runtime job and required gate both
+compare the resulting marker to the current run, attempt, candidate and
+controller. Missing or stale markers require runtime validation. Workflow
+bootstrap and full audits cannot issue the marker. Independent builds still
+run on both fresh runners, including for native manifest, metadata cleanup
+and strip helper changes.
+
 Reusable payloads and receipts expire after seven days; timing metadata remains
 for 30 days. Qualified release evidence retains its existing durable policy.
 Actions artifact transport in this public repository is separate from the private

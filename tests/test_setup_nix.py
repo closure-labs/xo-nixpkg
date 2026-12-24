@@ -94,7 +94,14 @@ class SetupNix(unittest.TestCase):
                 for step in steps:
                     self.assertNotIn('setup-nix', step.get('uses', ''))
                     if step.get('with', {}).get('path') == 'controller':
-                        self.assertEqual(step['with']['ref'], "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'main' }}")
+                        if name == 'classify':
+                            self.assertEqual(step['id'], 'controller')
+                            self.assertEqual(job['outputs']['controller'], '${{ steps.controller.outputs.commit }}')
+                            self.assertEqual(step['with']['ref'],
+                                             "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || "
+                                             "github.ref == 'refs/heads/main' && github.sha || 'refs/heads/main' }}")
+                        else:
+                            self.assertEqual(step['with']['ref'], "${{ needs.classify.outputs.controller || '" + '0' * 40 + "' }}")
                         self.assertEqual(step['with']['persist-credentials'], 'false')
                     if 'nix run ' in step.get('run', ''):
                         self.assertGreater(steps.index(step), steps.index(guard))

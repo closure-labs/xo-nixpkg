@@ -347,6 +347,59 @@ class PreflightTests(unittest.TestCase):
         self.scan.assert_not_called()
         reuse.verify_preflight(self.evidence, self.candidate, self.controller, None, [])
 
+    def select_preflight_plan(self, targets, requires=()):
+        plan = dict(self.plan, targets=targets) if targets else None
+        selection = {'enabled': bool(targets), 'plan': plan}
+        os.environ['PREPARED_CI_WORKFLOW'] = json.dumps({'schemaVersion': 2, 'jobs': {'validate': selection}})
+        (self.controller / 'ci/classifier.json').write_text(json.dumps({
+            'preflightTargets': [self.cheap['name']],
+            'validationTargets': [dict(self.cheap, requires=list(requires)), dict(self.runtime, requires=[])]}))
+
+    def test_complete_docs_or_cheap_selection_can_skip_only_this_runtime(self):
+        for event in ('pull_request', 'merge_group'):
+            for targets in ([], [self.cheap]):
+                with self.subTest(event=event, targets=targets):
+                    self.export_fixture(event)
+                    self.output.write_text('')
+                    self.select_preflight_plan(targets)
+                    self.native.reset_mock()
+                    self.runner.reset_mock()
+                    self.preflight()
+                    self.assertEqual(self.native.call_count, 2)
+                    self.assertEqual(self.runner.call_count, int(bool(targets)))
+                    self.assertEqual(self.output.read_text().splitlines(), [
+                        'cache_eligible=false', 'completed_plan=123/2/' + 'a' * 40 + '/' + 'b' * 40])
+                    self.restore.assert_not_called()
+                    self.exporter.assert_not_called()
+
+    def test_runtime_selection_and_manual_audits_cannot_skip(self):
+        for event, targets in [('merge_group', [self.cheap, self.runtime]),
+                               ('pull_request', [self.runtime]), ('workflow_dispatch', [self.cheap])]:
+            with self.subTest(event=event):
+                self.export_fixture(event)
+                self.select_preflight_plan(targets)
+                self.preflight()
+                self.assertNotIn('completed_plan=', self.output.read_text())
+
+    def test_corrupt_or_incomplete_preflight_cannot_skip_runtime(self):
+        self.export_fixture('pull_request')
+        for fault in ('attribute', 'dependency', 'workflow', 'manifest', 'disabled'):
+            with self.subTest(fault=fault):
+                target = dict(self.cheap)
+                if fault == 'attribute':
+                    target['attribute'] = self.runtime['attribute']
+                self.select_preflight_plan([target], [self.runtime['name']] if fault == 'dependency' else [])
+                if fault == 'disabled':
+                    prepared = json.loads(os.environ['PREPARED_CI_WORKFLOW'])
+                    prepared['jobs']['validate']['enabled'] = False
+                    os.environ['PREPARED_CI_WORKFLOW'] = json.dumps(prepared)
+                (self.candidate / reuse.WORKFLOW).write_text(
+                    'changed' if fault == 'workflow' else 'protected fixture workflow')
+                self.runner.side_effect = (lambda *_args, **_kwargs: None) if fault == 'manifest' else self.run_plan
+                with self.assertRaises(FileNotFoundError if fault == 'manifest' else ValueError):
+                    self.preflight()
+                self.assertNotIn('completed_plan=', self.output.read_text())
+
     def test_runtime_cannot_start_without_a_preflight_artifact(self):
         with self.assertRaises(ValueError):
             reuse.validate(self.candidate, self.controller, self.evidence, phase='runtime')
