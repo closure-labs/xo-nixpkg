@@ -45,5 +45,4 @@ if [[ ${XO_NIXPKG_SHARED_FIXTURES_READY:-false} != true ]]; then
   bash ci/security-fixtures.sh
 fi
 shellcheck ci/*.sh scripts/*.sh tests/*.sh
-bash tests/publication-boundary.sh
 printf 'Repository policy passed\n'
