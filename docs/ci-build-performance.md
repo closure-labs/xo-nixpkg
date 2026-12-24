@@ -14,6 +14,14 @@ no remote builders, pure evaluation, and forced sandboxing. A workflow bootstrap
 whose workflow differs from its protected base uses ordinary validation and emits
 no reusable build certification.
 
+The controller resolves the selected package paths and derivations in one
+pure evaluation. During restore it waits for a compatible, authenticated
+receipt and evaluates only requested identities still missing from the local
+comparison. After building, it evaluates the selected outputs again and
+matches every build result before querying NAR hashes together. Each hash is
+bound by store path, independent of response order. The same comparisons
+apply to audit-only runs with export disabled.
+
 The builder exports one deduplicated union of selected application, library and
 supporting output closures. A fresh job, with no checkout or candidate execution,
 attests only the receipt. The build job has read credentials; only the attesting
