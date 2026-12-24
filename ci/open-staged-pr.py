@@ -11,15 +11,18 @@ import resource
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.parse import urlencode
 
 
 REPO = 'closure-labs/xo-nixpkg'
+REPO_ID = 1198726032
 PREFIX = 'repos/' + REPO
 BASE = 'main'
 BOT = {'login': 'cl-decider[bot]', 'id': 344936881, 'type': 'Bot'}
 DESTINATION_PREFIX = 'automation/cloud-pr-'
 STAGING = re.compile(r'codex/staging/[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?')
+PULL_REF = re.compile(r'refs/pull/([1-9][0-9]{0,9})/head')
 SHA = re.compile(r'[0-9a-f]{40}')
 MAX_COMMITS = 100
 MAX_API_BYTES = 8 * 1024 * 1024
@@ -89,6 +92,19 @@ def branch_sha(call, branch, *, missing=False):
     require(value.get('ref') == 'refs/heads/' + branch and value['object']['type'] == 'commit',
             'GitHub returned a different Git ref')
     return sha(value['object']['sha'])
+
+
+def verify_created_branch(call, branch, head):
+    # A successful POST can precede visibility on the read replica. Retry only
+    # a missing ref, never a different commit, an API failure or the write.
+    for delay in (0, 1, 2, 4):
+        if delay:
+            time.sleep(delay)
+        observed = branch_sha(call, branch, missing=True)
+        if observed is not None:
+            require(observed == head, 'The new Decider branch points to a different SHA')
+            return
+    raise ValueError('The new Decider branch is not visible. Inspect GitHub before retrying')
 
 
 def protected_base(env):
@@ -214,6 +230,8 @@ def publish(plan, call=api):
         except ApiError:
             if branch_sha(call, branch, missing=True) != head:
                 raise ValueError('Decider branch creation could not be verified') from None
+        else:
+            verify_created_branch(call, branch, head)
     else:
         require(destination == head, 'The reserved Decider branch has a different SHA')
 
@@ -234,6 +252,112 @@ def publish(plan, call=api):
     return verified_pull_url(call, stored, branch, head)
 
 
+def handoff_actor(plan, env):
+    """Bind both steps to the original workflow dispatch, never to a staged branch."""
+    require(set(plan) == {'base', 'branch', 'head', 'title', 'body'}
+            and protected_base(env) == plan['base'] and env['GITHUB_REPOSITORY_ID'] == str(REPO_ID)
+            and env['GITHUB_WORKFLOW_REF'] == REPO + '/.github/workflows/open-staged-pr.yml@refs/heads/main',
+            'Expected the protected XO Decider workflow')
+    match = PULL_REF.fullmatch(plan['branch'])
+    require(match and plan['title'] == f'Review handoff for #{match[1]}' and plan['body'] == '',
+            'Specify an exact pull ref, matching review handoff title and no body')
+    event = json.loads(Path(env['GITHUB_EVENT_PATH']).read_bytes())
+    inputs = event['inputs']
+    require(inputs['stage_branch'] == plan['branch'] and inputs['stage_sha'] == sha(plan['head'])
+            and inputs['title'] == plan['title'] and inputs.get('body', '') == '',
+            'The handoff differs from the dispatch')
+    actor = event['sender']
+    require(actor['type'] == 'User' and type(actor['id']) is int and actor['id'] > 0
+            and str(actor['id']) == env['GITHUB_ACTOR_ID'] and re.fullmatch('[A-Za-z0-9-]+', actor['login'])
+            and actor['login'] == env['GITHUB_ACTOR'] == env['GITHUB_TRIGGERING_ACTOR'],
+            'The original maintainer must dispatch the handoff')
+    return int(match[1]), {key: actor[key] for key in ('type', 'id', 'login')}
+
+
+def same_repo(side):
+    return side['repo']['id'] == REPO_ID and side['repo']['full_name'] == REPO
+
+
+def handoff_source(call, number, actor, base, head):
+    role = call(f"collaborators/{actor['login']}/permission")
+    require(role['role_name'] in ('maintain', 'admin')
+            and all(role['user'][k] == v for k, v in actor.items()),
+            'The dispatcher must be a current XO maintainer or administrator')
+    source = call(f'pulls/{number}')
+    branch = source['head']['ref']
+    require(source['number'] == number and source['state'] == 'open' and source['draft'] is False
+            and all(source['user'][k] == v for k, v in actor.items())
+            and same_repo(source['base']) and same_repo(source['head'])
+            and source['base']['ref'] == BASE and source['base']['sha'] == base
+            and source['head']['sha'] == head and branch != BASE
+            and re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_./-]*', branch)
+            and not branch.startswith(('codex/staging/', 'automation/', 'decider/', 'gh-readonly-queue/'))
+            and branch_sha(call, branch) == head and branch_sha(call, BASE) == base,
+            'Expected your own ready, open XO code PR to current main at the exact head')
+    return source
+
+
+def handoff_scope(call, source, base, head):
+    # A replacement must not discard blocking feedback, thread resolution or a native review.
+    reviews = call(f"pulls/{source['number']}/reviews?per_page=100")
+    require(source['review_comments'] == 0 and isinstance(reviews, list) and len(reviews) < 100
+            and all(review['state'] == 'COMMENTED' for review in reviews),
+            'Keep existing reviews and inline discussions on the original PR')
+    # Bind the full file inventory to immutable commits, including the old side of renames.
+    diff = call(f'compare/{base}...{head}?per_page={MAX_COMMITS}')
+    files = diff['files']
+    require(diff['base_commit']['sha'] == base and diff['status'] in ('ahead', 'diverged')
+            and 0 < source['commits'] == diff['ahead_by'] == diff['total_commits'] == len(diff['commits']) <= MAX_COMMITS
+            and diff['commits'][-1]['sha'] == head and 0 < len(files) == source['changed_files'] <= 300
+            and len({item['filename'] for item in files}) == len(files),
+            'Incomplete handoff history or changed-file inventory')
+    for item in files:
+        require(item['status'] != 'renamed' or item.get('previous_filename'), 'Missing rename origin')
+        for name in {item['filename'], item.get('previous_filename', item['filename'])}:
+            require(name and name != '.github/release-request.json' and not name.startswith('automation/decisions/'),
+                    'Release requests and decision records cannot be handed off')
+
+
+def review_handoff(plan, env, *, write, call=api):
+    """Copy an existing maintainer PR head. Never import proposed code or modify an existing ref."""
+    number, actor = handoff_actor(plan, env)
+    base, head = plan['base'], plan['head']
+    branch = f'decider/pr-{number}'
+    source = handoff_source(call, number, actor, base, head)
+    handoff_scope(call, source, base, head)
+    query = urlencode({'state': 'all', 'head': 'closure-labs:' + branch, 'per_page': 2})
+    pulls = call('pulls?' + query)
+    require(isinstance(pulls, list) and len(pulls) <= 1, 'Ambiguous review handoff')
+
+    def verify(pull):
+        require(pull['state'] == 'open' and pull['draft'] is False and pull['number'] != number
+                and same_repo(pull['head']) and same_repo(pull['base']) and pull['base']['sha'] == base,
+                'Expected an open, ready handoff against current XO main')
+        return verified_pull_url(call, pull, branch, head)
+
+    if pulls:
+        return verify(pulls[0])
+    require(branch_sha(call, branch, missing=True) is None, 'Inspect the existing handoff ref before retrying')
+    if not write:
+        return None
+    # Create only. A lost acknowledgement or orphan ref requires inspection, never a force push.
+    handoff_source(call, number, actor, base, head)
+    call('git/refs', {'ref': 'refs/heads/' + branch, 'sha': head})
+    verify_created_branch(call, branch, head)
+    current = handoff_source(call, number, actor, base, head)
+    handoff_scope(call, current, base, head)
+    body = (f'Review handoff for #{number} at `{head}`, requested by {actor["login"]}.\n\n'
+            'Review this exact revision here. Source reviews do not transfer. '
+            'Normal code-owner review, CI and the merge queue still apply.')
+    # GitHub accepts a branch name, not an expected SHA, when opening a PR.
+    require(branch_sha(call, branch) == head, 'The handoff branch moved before PR creation')
+    created = call('pulls', {'base': BASE, 'head': branch, 'title': plan['title'], 'body': body})
+    url = verify(created)
+    require(verify(call(f"pulls/{created['number']}")) == url, 'The review handoff changed')
+    handoff_source(call, number, actor, base, head)
+    return url
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=['validate', 'publish'])
@@ -244,7 +368,8 @@ def main():
     if args.operation == 'validate':
         plan = {'base': base, 'branch': env['XO_PR_STAGE_BRANCH'], 'head': env['XO_PR_STAGE_SHA'],
                 'title': env['XO_PR_TITLE'], 'body': env.get('XO_PR_BODY', '')}
-        existing = validate(plan)
+        existing = (review_handoff(plan, env, write=False) if PULL_REF.fullmatch(plan['branch'])
+                    else validate(plan))
         if existing:
             print(existing)
             return
@@ -254,9 +379,12 @@ def main():
         with path.open('rb') as source:
             data = source.read(MAX_PLAN_BYTES + 1)
         require(len(data) <= MAX_PLAN_BYTES, 'The staged pull request plan exceeds the byte limit')
-        plan = request(json.loads(data))
+        plan = json.loads(data)
         require(plan['base'] == base, 'The staged plan belongs to a different protected workflow SHA')
-        print(publish(plan))
+        if PULL_REF.fullmatch(plan['branch']):
+            print(review_handoff(plan, env, write=True))
+        else:
+            print(publish(plan))
 
 
 if __name__ == '__main__':
