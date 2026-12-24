@@ -203,6 +203,28 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(relay.publish(self.plan, self.api), PULL_URL)
         self.assertEqual([endpoint for endpoint, _ in self.api.writes], ['git/refs', 'pulls'])
 
+    @patch.object(relay.time, 'sleep')
+    def test_new_branch_temporarily_missing_retries_only_the_read(self, sleep):
+        def delayed(endpoint, body=None, **kwargs):
+            if endpoint == 'git/ref/heads/' + DESTINATION and DESTINATION in self.api.refs and not sleep.called:
+                return None
+            return self.api(endpoint, body, **kwargs)
+        self.assertEqual(relay.publish(self.plan, delayed), PULL_URL)
+        sleep.assert_called_once_with(1)
+        self.assertEqual([path for path, _ in self.api.writes], ['git/refs', 'pulls'])
+
+    @patch.object(relay.time, 'sleep')
+    def test_visibility_retries_are_bounded_and_never_accept_movement(self, sleep):
+        with self.assertRaisesRegex(ValueError, 'not visible'):
+            relay.verify_created_branch(self.api, DESTINATION, HEAD)
+        self.assertEqual(sleep.call_count, 3)
+        sleep.reset_mock()
+        self.api.refs[DESTINATION] = INTERMEDIATE
+        with self.assertRaisesRegex(ValueError, 'different SHA'):
+            relay.verify_created_branch(self.api, DESTINATION, HEAD)
+        sleep.assert_not_called()
+        self.assertFalse(self.api.writes)
+
     def test_incorrect_decider_actor_blocks_existing_pr_reuse(self):
         spoof = copy.deepcopy(self.api.pull())
         spoof['user']['id'] = 123

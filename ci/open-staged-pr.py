@@ -11,6 +11,7 @@ import resource
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.parse import urlencode
 
 
@@ -91,6 +92,19 @@ def branch_sha(call, branch, *, missing=False):
     require(value.get('ref') == 'refs/heads/' + branch and value['object']['type'] == 'commit',
             'GitHub returned a different Git ref')
     return sha(value['object']['sha'])
+
+
+def verify_created_branch(call, branch, head):
+    # A successful POST can precede visibility on the read replica. Retry only
+    # a missing ref, never a different commit, an API failure or the write.
+    for delay in (0, 1, 2, 4):
+        if delay:
+            time.sleep(delay)
+        observed = branch_sha(call, branch, missing=True)
+        if observed is not None:
+            require(observed == head, 'The new Decider branch points to a different SHA')
+            return
+    raise ValueError('The new Decider branch is not visible. Inspect GitHub before retrying')
 
 
 def protected_base(env):
@@ -216,6 +230,8 @@ def publish(plan, call=api):
         except ApiError:
             if branch_sha(call, branch, missing=True) != head:
                 raise ValueError('Decider branch creation could not be verified') from None
+        else:
+            verify_created_branch(call, branch, head)
     else:
         require(destination == head, 'The reserved Decider branch has a different SHA')
 
@@ -327,7 +343,7 @@ def review_handoff(plan, env, *, write, call=api):
     # Create only. A lost acknowledgement or orphan ref requires inspection, never a force push.
     handoff_source(call, number, actor, base, head)
     call('git/refs', {'ref': 'refs/heads/' + branch, 'sha': head})
-    require(branch_sha(call, branch) == head, 'The handoff branch moved')
+    verify_created_branch(call, branch, head)
     current = handoff_source(call, number, actor, base, head)
     handoff_scope(call, current, base, head)
     body = (f'Review handoff for #{number} at `{head}`, requested by {actor["login"]}.\n\n'
