@@ -29,6 +29,13 @@ output links to. A Nix closure check rejects the broader output, and the
 NixOS service test uses the installed Node binding to mount a fixture, read
 it and unmount it inside the guest.
 
+XO uses `fusermount` for file restore. The separate `mount.fuse` helper
+lets `mount(8)` start a FUSE filesystem and can invoke `su`. Upstream's
+`MOUNT_FUSE_PATH` installs it directly into the optional `mountHelper`
+output. The `bin` output keeps `fusermount` and `ulockmgr_server`. Nix
+rejects references to the helper or `shadow.su` anywhere in the runtime
+closures of `bin` and `out`. Host-managed privilege handling is unchanged.
+
 ## Maintenance obligation and removal
 
 FUSE 2 is **end-of-life**, unmaintained upstream since 2019, and removed from

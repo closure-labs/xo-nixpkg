@@ -122,8 +122,9 @@ pkgs.testers.runNixOSTest {
             f"curl -fsS --max-time 10 {url}/test-docs/{asset}"
             f" | ${pkgs.diffutils}/bin/cmp - {root}/docs/build-embed/{asset}"
         )
+    # Exercise the packaged fusermount without falling back to guest tools.
     machine.succeed(
-        "PATH=${pkgs.lib.getBin fuse2}/bin:$PATH timeout 45 "
+        "PATH=${pkgs.lib.getBin fuse2}/bin ${pkgs.coreutils}/bin/timeout 45 "
         "${xen-orchestra-ce.nodejs}/bin/node ${fuseTest}"
     )
     machine.succeed(f"{root}/@xen-orchestra/vmware-explorer/vectura/vectura --version")
