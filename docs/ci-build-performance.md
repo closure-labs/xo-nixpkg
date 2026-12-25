@@ -33,9 +33,21 @@ recorded compiler commands or a pre-generated configure cache.
 | `embeddedDocs` | Documentation subtree, docs cache and search patch |
 | `vectura` | VMware helper source, locked Cargo dependencies and Rust toolchain |
 
-The two dependency archives cost build-store space. They keep the original
-relative workspace links and nested versions so changing an application file
-does not require another install. They are excluded from the runtime closure.
+The dependency archives keep relative workspace links and nested versions so
+changing an application file does not require another install. They stay out
+of the runtime closure. Nixpkgs' Yarn hook installs with `--ignore-platform`.
+Before archiving, [the platform filter](../nix/filter-yarn-platforms.mjs)
+checks the installed manifests against the builder's OS, CPU and libc. It
+skips an incompatible package only if it is optional, no consumer requires
+its name and it has no executable links to preserve. The frozen lock and
+offline mirror still cover all platforms.
+
+On XO 6.12.0 with Node 24 on x86_64 Linux, the workspace archive fell from
+1,684.9 to 1,120.3 MiB. Excluding 66 optional packages saved 564.5 MiB per
+restore, or 2.2 GiB of archive reads across the shared, server, XO5 and XO6
+builds. All 113,714 retained entries matched in content, mode and link target.
+The tar remains uncompressed so Nix can see embedded store references.
+
 A docs-only source revision can reuse the server and both web builds. Final
 assembly supplies the short revision to the server and the full revision to
 XO5. Changes to common workspace sources may rebuild all three
@@ -75,11 +87,28 @@ du -s -B1 --apparent-size "$out/libexec/xen-orchestra/node_modules"
 nix build --no-link .#supply-protector-latest .#checks.x86_64-linux.xo-server-service
 ```
 
-`turboConcurrency` defaults to 1. To compare two workers, use
-`packages.x86_64-linux.latest.override { turboConcurrency = 2; }` in a
-flake consumer. Check identical NAR contents and memory usage before changing
-the default. Turbo workers are separate from the number of concurrent Nix
-builders. The service test needs a KVM-capable Linux builder.
+`turboConcurrency` defaults to 2. On memory-constrained builders, use
+`packages.x86_64-linux.latest.override { turboConcurrency = 1; }` in a
+flake consumer. Turbo workers are separate from the number of concurrent
+Nix builders. The service test needs a KVM-capable Linux builder.
+
+### XO 6.12.0 with Node 24
+
+These runs used the filtered archive, Node 24.22.3 and two CPUs on a shared
+x86_64 Linux builder. Timings cover the Turbo tasks only. Installation,
+native compilation, archive extraction and final packaging are excluded.
+The second run used warm dependencies and reversed the order of the builds.
+
+| Run | Shared, 1 worker | Shared, 2 workers | Server, 1 worker | Server, 2 workers |
+| --- | ---: | ---: | ---: | ---: |
+| First | 100.4 s | 82.2 s | 51.9 s | 50.0 s |
+| Offline rebuild | 84.4 s | 62.4 s | 44.0 s | 26.2 s |
+
+Both stages produced identical NAR hashes across worker counts and rebuilds.
+In the offline rebuild the highest sampled sum of process RSS rose from
+1,012 to 1,127 MiB with two workers. Sampling can double-count shared pages
+and miss short peaks. Hosted independent builds enforce a 4 GiB daemon limit.
+Other jobs shared the local machine, so measure again on the target builder.
 
 ### Historical XO 6.12.0 packaging experiment
 
@@ -111,9 +140,8 @@ runtime binaries. Compilation stayed the same.
 | Shared workspaces, 15 tasks | 223.947 s | 156.167 s | Identical |
 | Server and plugins, 20 tasks | 194.286 s | 86.154 s | Identical |
 
-These results support using two workers on a builder with spare memory. The
-run did not isolate peak memory across parallel hosted CI jobs. The default
-remains one. Repeating evaluation with a revision-only change invalidated
+This historical run did not isolate peak memory across parallel hosted CI
+jobs. Repeating evaluation with a revision-only change invalidated
 only final assembly. Removing a single source file in each of the docs, XO5
 and server trees invalidated only that component and final assembly.
 

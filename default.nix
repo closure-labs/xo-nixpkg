@@ -2,7 +2,7 @@
   lib,
   stdenv,
   callPackage,
-  turboConcurrency ? 1,
+  turboConcurrency ? 2,
   fetchYarnDeps,
   yarn,
   yarnConfigHook,

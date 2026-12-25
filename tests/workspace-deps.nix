@@ -18,13 +18,40 @@ let
     inherit (pkgs) lib stdenv;
     inherit yarnInputs;
   };
-  deps = mkDeps { inherit src yarnOfflineCache; };
+  # Simulate the tree after yarnConfigHook's --ignore-platform install.
+  # Keep this fixture offline and exercise the production archive and restore.
+  workspace =
+    source:
+    (mkDeps {
+      src = source;
+      inherit yarnOfflineCache;
+    }).overrideAttrs
+      {
+        preInstall = ''
+          mkdir -p node_modules/{loader/node_modules/arm,consumer,foreign-bin} \
+            node_modules/@native/{linux,musl,mac,required} packages/client/node_modules/win
+          cat > node_modules/loader/package.json <<'JSON'
+          {"name":"loader","optionalDependencies":{
+            "@native/linux":"1","@native/musl":"1","@native/mac":"1","@native/required":"1",
+            "arm":"1","win":"1","foreign-bin":"1"
+          }}
+          JSON
+          echo '{"name":"consumer","dependencies":{"@native/required":"1"}}' > node_modules/consumer/package.json
+          echo '{"name":"@native/linux","os":["linux"],"cpu":["x64"],"libc":["glibc"]}' > node_modules/@native/linux/package.json
+          echo '{"name":"@native/musl","libc":["musl"]}' > node_modules/@native/musl/package.json
+          echo '{"name":"@native/mac","os":["darwin"]}' > node_modules/@native/mac/package.json
+          echo '{"name":"@native/required","os":["!linux"]}' > node_modules/@native/required/package.json
+          echo '{"name":"arm","cpu":["arm64"]}' > node_modules/loader/node_modules/arm/package.json
+          echo '{"name":"win","os":["!linux"]}' > packages/client/node_modules/win/package.json
+          echo '{"name":"foreign-bin","os":"win32","bin":"cli"}' > node_modules/foreign-bin/package.json
+          touch node_modules/foreign-bin/cli
+          ln -s ../foreign-bin/cli node_modules/.bin/foreign-bin
+        '';
+      };
+  deps = workspace src;
   # A derivation source follows the ordinary unpack path. Both installs
   # should produce exactly the same lock, links and writable dependencies.
-  unfiltered = mkDeps {
-    src = pkgs.runCommand "xo-workspace-test-source" { } ''cp -R ${src} "$out"'';
-    inherit yarnOfflineCache;
-  };
+  unfiltered = workspace (pkgs.runCommand "xo-workspace-test-source" { } ''cp -R ${src} "$out"'');
   docs = mkDeps {
     src = src + "/@fixture/tool";
     inherit yarnOfflineCache;
@@ -47,6 +74,13 @@ pkgs.runCommand "xo-workspace-deps-test"
     test node_modules/client -ef packages/client
     test node_modules/@fixture/tool -ef @fixture/tool
     test ! -L node_modules/.bin/generated
+    test -e node_modules/.bin/foreign-bin
+    test -f node_modules/@native/linux/package.json
+    test -f node_modules/@native/required/package.json
+    test ! -e node_modules/@native/musl
+    test ! -e node_modules/@native/mac
+    test ! -e node_modules/loader/node_modules/arm
+    test ! -e packages/client/node_modules/win
     for link in node_modules/.bin/tool packages/client/node_modules/.bin/tool; do
       test -L "$link"
       test -x "$link"
