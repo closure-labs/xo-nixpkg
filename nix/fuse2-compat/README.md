@@ -23,6 +23,12 @@ continues using modern `pkgs.fuse3`. We retain source rebuilds and installed
 addon-load/ABI checks, plus a header/API compile check for this leaf. No setuid
 wrapper or host configuration is installed by this change.
 
+The private library references the `mount` output of `util-linux` directly.
+It contains the same `mount` and `umount` executables that the broader `bin`
+output links to. A Nix closure check rejects the broader output, and the
+NixOS service test uses the installed Node binding to mount a fixture, read
+it and unmount it inside the guest.
+
 ## Maintenance obligation and removal
 
 FUSE 2 is **end-of-life**, unmaintained upstream since 2019, and removed from
