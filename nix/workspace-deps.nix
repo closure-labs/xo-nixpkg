@@ -80,11 +80,14 @@ stdenv.mkDerivation (
     installPhase = ''
       runHook preInstall
       shopt -s nullglob
+      modules=(node_modules packages/*/node_modules @*/*/node_modules)
+      node ${./filter-yarn-platforms.mjs} ${stdenv.buildPlatform.libc} "''${modules[@]}" > "$TMPDIR/excluded"
       # An archive retains relative workspace and .bin links, as well as
       # writable modes, without importing the complete source into the cache.
       tar --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner \
+        --anchored --no-wildcards --exclude-from="$TMPDIR/excluded" \
         --format=gnu --mode=u+rwX,go-w -cf "$out" \
-        yarn.lock node_modules packages/*/node_modules @*/*/node_modules
+        yarn.lock "''${modules[@]}"
       runHook postInstall
     '';
     passthru.restore = ''

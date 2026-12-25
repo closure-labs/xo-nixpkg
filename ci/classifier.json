@@ -628,7 +628,29 @@
       ]
     },
     {
-      "pattern": "^(default\\.nix|nix/(fetch-normalized-yarn-deps|prefetch-yarn-deps|workspace-deps|compile-workspaces|vectura|runtime-node)\\.nix|nix/(retry-yarn-fetch|normalize-yarn-cache|strip-exclusions)\\.sh|nix/runtime-tree\\.py$|nix/patches/|nix/fuse2-compat/)",
+      "pattern": "\\Anix/(?:workspace-deps\\.nix|filter-yarn-platforms\\.mjs)$(?!\\n)",
+      "validation": [
+        "yarn-cache-fixtures",
+        "xo-latest",
+        "xo-stable",
+        "xo-rolling",
+        "supply-protector-latest",
+        "supply-protector-stable",
+        "supply-protector-rolling",
+        "xo-fuse-linkage",
+        "xo-server-service"
+      ],
+      "publication": [
+        "xo-latest",
+        "xo-stable",
+        "xo-rolling",
+        "supply-protector-latest",
+        "supply-protector-stable",
+        "supply-protector-rolling"
+      ]
+    },
+    {
+      "pattern": "^(default\\.nix|nix/(fetch-normalized-yarn-deps|prefetch-yarn-deps|compile-workspaces|vectura|runtime-node)\\.nix|nix/(retry-yarn-fetch|normalize-yarn-cache|strip-exclusions)\\.sh|nix/runtime-tree\\.py$|nix/patches/|nix/fuse2-compat/)",
       "validation": [
         "xo-latest",
         "xo-stable",
