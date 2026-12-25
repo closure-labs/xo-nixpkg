@@ -187,7 +187,7 @@
       ]
     },
     {
-      "pattern": "^(?:ci/validate-restore-capacity\\.py|tests/test_restore_capacity\\.py|\\.github/workflows/restore-capacity\\.yml)$",
+      "pattern": "^(?:ci/validate-restore-capacity\\.py|tests/test_restore_capacity\\.py)$",
       "validation": [
         "*"
       ],

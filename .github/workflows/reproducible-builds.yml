@@ -6,6 +6,8 @@ on:
       - default.nix
       - nix/compile-workspaces.nix
       - nix/workspace-deps.nix
+      - nix/filter-yarn-platforms.mjs
+      - nix/fuse2-compat/**
       - nix/runtime-tree.py
       - nix/supply-inventory.py
       - nix/runtime-node.nix

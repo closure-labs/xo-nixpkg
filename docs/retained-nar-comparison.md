@@ -1,6 +1,16 @@
-# Retained XO output comparison
+# Historical comparison of retained XO outputs
 
-This temporary draft compares latest/stable/rolling NAR data from successful qualifications 41145005348 (8273ea5b) and 41158639922 (e8d8bfbf). It establishes differences between those retained outputs only. It does not certify a release, verify currently served public-cache bytes, or authorize overwriting the cache. The cause remains unknown until comparison succeeds.
+The two temporary jobs for `diagnostic/retained-nar-comparison` have been retired.
+They compared latest, stable and rolling NAR data from qualifications 41145005348
+(`8273ea5b`) and 41158639922 (`e8d8bfbf`) and investigated scanner findings on
+that branch. Their results apply only to those inputs.
+
+Current changes use [independent builds](../.github/workflows/reproducible-builds.yml)
+for reproducibility and the [incoming secret scan](gitleaks-workflow.md) for
+repository security. The original diagnostic helpers remain available for
+offline fixture tests of archive handling and redaction.
+
+## Original experiment
 
 The read-only PR job binds exact repository/run/attempt/source/artifact identity and download digests. Product/scan GitHub attestations must match the immutable qualification workflow/source. ZIP/TAR inventories, paths, types, sizes, every transport part/archive digest, compressed NAR hash, attested root identity and decompressed NAR hash are validated before comparison. There is no rebuild or alternate-artifact fallback.
 
@@ -14,6 +24,6 @@ Only the bounded JSON summary is uploaded for seven days: validated relative pat
 
 A separate read-only scanner triage job uses the same checksum-pinned Gitleaks, protected configuration and complete incoming Git range. Its private redacted report is capped at 2 MiB and deleted; only validated rule/file/line/commit locations are printed. There is no scanner exception or baseline. A systemd service runs as the unprivileged runner UID with no new privileges, read-only system/source, private network/temp, and an enforced **3 GiB physical-memory cgroup**, zero swap, one CPU, 128 processes and 120-second runtime. The helper verifies cgroup controls before any scanner invocation. It retains 90-second scanner CPU/wall and report caps. Go virtual reservations are not mistaken for physical RAM usage. Unsupported controls fail closed; no unbounded fallback runs.
 
-Synthetic guard/sanitizer fixtures run on hosted CI. No local tests, Nix evaluation, builds or NAR downloads occur on XPS. This draft remains temporary and requires separate review before any merge.
+Synthetic guard and sanitizer tests use fixtures and require no NAR downloads.
 
 The structured follow-up reads only selected generated indexes, their four runtime counterparts, the index-modules generator identity, search-document JSON, documentation HTML and its main bundle as bounded data (32 MiB maximum per selected file). It emits complete-grammar module-block hashes, ordered/unordered document hashes, exact timestamped-search/asset-reference normalization hashes, and build-path/line hashes. No retained script executes and no content is emitted. Unsupported grammar is explicitly unmatched; normalization is diagnostic evidence, never a rewritten or accepted package. All previous resource, archive, provenance, hash and output limits remain enforced.
