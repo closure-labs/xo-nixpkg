@@ -497,6 +497,27 @@ stdenv.mkDerivation (
       assert.equal(typeof azure.BlobServiceClient, 'function')
       assert.equal(typeof require('@azure/storage-blob').BlobServiceClient, 'function')
       assert.equal(typeof (await import('openpgp')).readMessage, 'function')
+
+      // Exercise XO's installed consumers of the trimmed dependency builds.
+      const { default: ConfigManagement } = await import('./packages/xo-server/dist/xo-mixins/config-management.mjs')
+      const config = new ConfigManagement({ config: { getOptional: () => false }, hooks: { clean() {} } })
+      let imported
+      config.addConfigManager('fixture', () => 'XO', data => { imported = data })
+      const options = { compress: true, passphrase: crypto.randomUUID() }
+      await config.importConfig(await config.exportConfig(options), options)
+      assert.equal(imported, 'XO')
+
+      const { parseOVF } = require('./packages/xo-vmdk-to-vhd/dist/ova-read')
+      const ovf = '<ovf:Envelope xmlns:ovf="urn:ovf"><References/><DiskSection/>' +
+        '<VirtualSystem><VirtualHardwareSection><System><VirtualSystemIdentifier>XO</VirtualSystemIdentifier>' +
+        '</System></VirtualHardwareSection></VirtualSystem></ovf:Envelope>'
+      assert.equal((await parseOVF({ read: () => ovf }, String)).nameLabel, 'XO')
+      const { mjml } = require('./packages/xo-server-backup-reports/templates')
+      assert(mjml.$vmSubject({ jobName: 'fixture', log: { status: 'success' } }).includes('fixture'))
+      const moment = require('moment-timezone')
+      const paris = moment.tz('2025-03-30T00:30:00Z', 'Europe/Paris').add(1, 'hour')
+      assert.equal(paris.locale('fr').format('MMMM HH:mm'), 'mars 03:30')
+
       const { Blob } = await import('fetch-blob')
       assert.equal(await new Response(new Blob(['fixture']).stream()).text(), 'fixture')
       const { client, xml } = require('@xmpp/client')

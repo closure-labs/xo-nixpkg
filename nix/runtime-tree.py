@@ -62,18 +62,37 @@ def rewrite_rest_imports(directory):
         raise ValueError("expected compiled REST API imports from tsoa")
 
 
+# Reviewed Node entry points and redundant builds, relative to each package.
+# Keep the normal locale files, full timezone data, Handlebars CJS tree and
+# both OpenPGP Node entry points (including their source maps).
+REDUNDANT_BUILDS = {
+    "xml2js": (("0.6.2", "./lib/xml2js", None), {"lib": {"xml2js.bc.js"}}),
+    "moment": (("2.30.1", "./moment.js", None), {".": {"min"}}),
+    "moment-timezone": (("0.5.48", "./index.js", None), {".": {"builds"}}),
+    "handlebars": (("4.7.9", "lib/index.js", None), {
+        "dist": {base + suffix for base in ("handlebars", "handlebars.runtime")
+                 for suffix in (".js", ".min.js", ".amd.js", ".amd.min.js")},
+    }),
+    "openpgp": (("5.11.3", "dist/node/openpgp.min.js", "dist/node/openpgp.min.mjs"), {
+        ".": {"lightweight"},
+        "dist": {"lightweight", "openpgp.js", "openpgp.mjs", "openpgp.min.js",
+                 "openpgp.min.mjs", "openpgp.min.js.map", "openpgp.min.mjs.map"},
+        "dist/node": {"openpgp.js", "openpgp.mjs"},
+    }),
+}
+
+
 def omit_platform_variants(manifest):
     """Remove matching browser exports and return paths to skip while staging."""
     name = manifest["name"]
-    if (name == "openpgp" and manifest.get("version") == "5.11.3"
-            and manifest.get("main") == "dist/node/openpgp.min.js"
-            and manifest.get("module") == "dist/node/openpgp.min.mjs"):
-        manifest.pop("browser", None)
-        return {
-            ".": {"lightweight"},
-            "dist": {"lightweight", "openpgp.js", "openpgp.mjs", "openpgp.min.js",
-                     "openpgp.min.mjs", "openpgp.min.js.map", "openpgp.min.mjs.map"},
-        }
+    if name in REDUNDANT_BUILDS:
+        expected, omitted = REDUNDANT_BUILDS[name]
+        entry = manifest.get("version"), manifest.get("main"), manifest.get("module")
+        if entry != expected or "exports" in manifest or "imports" in manifest:
+            return {}
+        if name == "openpgp":
+            manifest.pop("browser", None)
+        return omitted
     if name.startswith("@azure/") or name == "@typespec/ts-http-runtime":
         exports = manifest.get("exports")
         if not isinstance(exports, dict) or "." not in exports:
