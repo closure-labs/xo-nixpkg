@@ -79,8 +79,8 @@ let
       name = "xo-shared-workspaces";
       src = project "shared";
       postPatch = ''
-        # Node 26 removed the direct fs flags. Undefined | undefined is
-        # zero, which would silently turn a read/write check into F_OK.
+        # XO imports fs-extra, which omits the direct flags on Node 24.
+        # Undefined | undefined would silently check existence only.
         substituteInPlace @xen-orchestra/fs/src/local.js \
           --replace-fail 'fs.R_OK | fs.W_OK' 'fs.constants.R_OK | fs.constants.W_OK'
       '';

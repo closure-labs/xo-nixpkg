@@ -325,11 +325,12 @@ stdenv.mkDerivation (
           node_modules/fuse-shared-library-linux*/example/build \
           node_modules/fuse-shared-library-linux*/libfuse
 
-        for file in node_modules/http-proxy/lib/http-proxy/{index,common}.js; do
-          if grep -qF "require('util')._extend" "$file"; then
-            substituteInPlace "$file" --replace-fail "require('util')._extend" Object.assign
-          fi
-        done
+        if [ -f node_modules/http-proxy/lib/http-proxy/index.js ] \
+          && grep -q "require('util')._extend" node_modules/http-proxy/lib/http-proxy/index.js; then
+            substituteInPlace node_modules/http-proxy/lib/http-proxy/index.js \
+              --replace-fail "extend    = require('util')._extend," \
+                             "extend    = Object.assign,"
+        fi
       '';
 
       buildPhase = ''

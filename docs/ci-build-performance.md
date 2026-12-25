@@ -81,12 +81,13 @@ flake consumer. Check identical NAR contents and memory usage before changing
 the default. Turbo workers are separate from the number of concurrent Nix
 builders. The service test needs a KVM-capable Linux builder.
 
-### XO 6.12.0 on Node 26.14.0
+### Historical XO 6.12.0 packaging experiment
 
 Both builds used XO `c694c368` and Nixpkgs `a349d4b3` on x86_64 Linux.
-The comparison includes the Node upgrade and all packaging changes.
+This experiment included a trial upgrade to Node 26. The package now
+selects Node 24 (Krypton), so measure the current closure separately.
 
-| Measure | Previous package, Node 22.24.0 | New package, Node 26.14.0 | Reduction |
+| Measure | Previous package, Node 22.24.0 | Trial package, Node 26.14.0 | Reduction |
 | --- | ---: | ---: | ---: |
 | Root `node_modules`, apparent size | 1,353.7 MiB | 211.3 MiB | 84.4% |
 | Package NAR | 1,743.8 MiB | 333.7 MiB | 80.9% |

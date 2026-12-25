@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline fixtures for the protected Node.js LTS update workflow."""
+from datetime import date
 import importlib.util
 import json
 from pathlib import Path
@@ -56,6 +57,32 @@ class NodeLts(unittest.TestCase):
                 self.assertEqual(lts.update(index, prepare=True), {})
             evaluate.assert_not_called()
         self.assertEqual(self.pin.read_text(), self.before)
+
+    def test_krypton_hold_applies_to_discovery_and_preparation_through_eol(self):
+        pin = {"major": 24, "codename": "Krypton", "holdThrough": "2028-04-30"}
+        before = json.dumps(pin, indent=2) + "\n"
+        self.pin.write_text(before)
+        with patch.object(lts, "locked_versions", return_value=["27.9.0"] * 2) as evaluate:
+            for day in (date(2026, 12, 25), date(2028, 4, 30)):
+                for index in (INDEX[-1:], INDEX[4:], INDEX):
+                    for prepare in (False, True):
+                        self.assertEqual(lts.update(index, prepare, today=day), {})
+            self.assertEqual(self.pin.read_text(), before)
+            next_day = date(2028, 5, 1)
+            candidate = {"major": 27, "codename": "Example"}
+            self.assertEqual(lts.update(INDEX, today=next_day), candidate)
+            evaluate.assert_not_called()
+            self.assertEqual(lts.update(INDEX, prepare=True, today=next_day), {"version": "27.9.0"})
+            evaluate.assert_called_once_with(27)
+            self.assertEqual(json.loads(self.pin.read_text()), candidate)
+
+    def test_invalid_hold_cannot_publish(self):
+        before = json.dumps(dict(CURRENT, holdThrough="2028-04-31"))
+        self.pin.write_text(before)
+        with patch.object(lts, "locked_versions") as evaluate, self.assertRaises(ValueError):
+            lts.update(INDEX, prepare=True)
+        evaluate.assert_not_called()
+        self.assertEqual(self.pin.read_text(), before)
 
     def test_invalid_or_ambiguous_index_cannot_write_the_pin(self):
         for index in ([], INDEX[:1], INDEX + INDEX[1:2],

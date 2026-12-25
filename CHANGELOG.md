@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Check the official Node.js release index daily and propose new LTS major
-  lines once the locked Nixpkgs supplies matching full and slim packages.
+- Check the official Node.js release index daily. After Node 24 reaches end
+  of life, propose a newer LTS major when the locked Nixpkgs supplies matching
+  full and slim packages.
 
 ### Changed
 
@@ -19,9 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reuse unchanged inputs across XO builds. Skip stripping static web assets.
 - Cache the two offline Yarn installs and compile shared workspaces, XO5,
   XO6 and the server separately. Ship the server and plugin dependency tree
-  with the slim Node 26 (Lithium) runtime, both web bundles and the embedded docs.
-- Preserve read and write permission checks for local backup storage on
-  Node 26 using the supported filesystem constants.
+  with the slim Node 24 (Krypton) runtime, both web bundles and the embedded docs.
+- Preserve read and write permission checks for local backup storage when
+  `fs-extra` omits the legacy access flags on Node 24.
 - Compile Vectura from the pinned XO source and verify the installed helper.
 - Update the external libvhdi pin to skip redundant configure probes and
   run its tests in parallel within the Nix core budget.

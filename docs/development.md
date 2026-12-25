@@ -54,9 +54,14 @@ helpers, update tools, Nix linters, actionlint, ShellCheck, and zizmor.
 [Check for a new Node.js LTS line](../.github/workflows/update-node-lts.yml)
 reads the [official release index](https://nodejs.org/dist/index.json) daily
 at 07:23 UTC. It also accepts manual dispatch on protected `main`.
-Only a newer major with a published LTS release qualifies. Dependabot
-continues to handle minor and patch releases through the Nixpkgs lock.
+XO stays on Node 24 (Krypton) through its
+[scheduled end of life](https://github.com/nodejs/Release/blob/main/schedule.json)
+on April 30, 2028. The `holdThrough` date in the selection is inclusive and
+uses UTC. Both automatic and manual runs report the latest LTS during the
+hold and skip PR creation. Dependabot continues to handle minor and patch
+releases through the Nixpkgs lock.
 
+Starting May 1, 2028, only a newer major with a published LTS release qualifies.
 The workflow waits until the locked full and slim Node packages match the
 same upstream LTS release. It verifies the runtime version and codename,
 then uses the existing Decider App to open one PR per major against `main`
@@ -65,6 +70,8 @@ including closed PRs. Reopen the original PR to reconsider a declined
 upgrade. The workflow never merges the change.
 
 The only proposed edit is [the LTS selection](../nix/sources/node-lts.json).
+The new selection drops the expired hold. A maintainer can set a new
+`holdThrough` date when reviewing the upgrade.
 The build, native headers, Yarn, development shell and tests use
 `nodejs_<major>`. The runtime uses `nodejs-slim_<major>`. Before merging,
 review all three XO builds and the service test. The install check also

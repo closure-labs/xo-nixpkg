@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Select a newer Node LTS line from the official release index and the XO lock."""
 import argparse
+from datetime import date, datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -59,15 +60,21 @@ def report(message):
             print(message, file=summary)
 
 
-def update(index, prepare=False):
+def update(index, prepare=False, *, today=None):
     current = json.loads(PIN.read_text())
     candidate, versions, latest = latest_lts(index)
     major = candidate["major"]
     if major <= current["major"]:
-        if major == current["major"] and candidate != current:
+        if major == current["major"] and candidate["codename"] != current["codename"]:
             raise ValueError("Upstream LTS name disagrees with the selected Node line")
         report(f"Latest upstream LTS is v{latest}. XO already selects Node {current['major']}.")
         return {}
+    if "holdThrough" in current:
+        end = date.fromisoformat(current["holdThrough"])
+        if (today or datetime.now(timezone.utc).date()) <= end:
+            report(f"Latest upstream LTS is v{latest}. XO keeps Node {current['major']} "
+                   f"through {end} UTC. No upgrade proposed.")
+            return {}
     if not prepare:
         report(f"New Node.js LTS line {major} ({candidate['codename']}). Latest release is v{latest}.")
         return candidate
