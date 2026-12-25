@@ -44,6 +44,14 @@ let
           echo '{"name":"arm","cpu":["arm64"]}' > node_modules/loader/node_modules/arm/package.json
           echo '{"name":"win","os":["!linux"]}' > packages/client/node_modules/win/package.json
           echo '{"name":"foreign-bin","os":"win32","bin":"cli"}' > node_modules/foreign-bin/package.json
+          # Simulate nested, workspace-local tsc launchers from Yarn Classic.
+          for workspace in packages/client @fixture/tool; do
+            modules="$workspace/node_modules"
+            mkdir -p "$modules"/{.bin,typescript/bin}
+            printf '%s\n' '#!/usr/bin/env node' 'console.log("workspace compiler")' > "$modules/typescript/bin/tsc"
+            chmod +x "$modules/typescript/bin/tsc"
+            ln -s ../typescript/bin/tsc "$modules/.bin/tsc"
+          done
           touch node_modules/foreign-bin/cli
           ln -s ../foreign-bin/cli node_modules/.bin/foreign-bin
         '';
@@ -86,6 +94,12 @@ pkgs.runCommand "xo-workspace-deps-test"
       test -x "$link"
       test "$link" -ef @fixture/tool/cli.js
       test "$(node "$link")" = 'original workspace'
+    done
+    for workspace in packages/client @fixture/tool; do
+      compiler="$workspace/node_modules/.bin/tsc"
+      test -L "$compiler"
+      test "$(head -1 "$compiler")" = '#!${buildNode}/bin/node'
+      test "$("$compiler")" = 'workspace compiler'
     done
     echo test >> node_modules/.yarn-integrity
     mkdir docs
