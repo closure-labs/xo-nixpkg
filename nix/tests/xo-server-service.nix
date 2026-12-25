@@ -1,5 +1,8 @@
 { pkgs, xen-orchestra-ce }:
 
+let
+  root = "${xen-orchestra-ce}/libexec/xen-orchestra";
+in
 pkgs.testers.runNixOSTest {
   name = "xo-server-service";
 
@@ -24,10 +27,11 @@ pkgs.testers.runNixOSTest {
       port = 8080
 
       # Only this loopback test VM exposes the assets without a login.
+      # app-conf resolves relative paths against the config file's directory.
       [http.publicMounts]
-      '/test-xo5' = '../xo-web/dist/'
-      '/test-xo6' = '../../@xen-orchestra/web/dist/'
-      '/test-docs' = '../../docs/build-embed/'
+      '/test-xo5' = '${root}/packages/xo-web/dist/'
+      '/test-xo6' = '${root}/@xen-orchestra/web/dist/'
+      '/test-docs' = '${root}/docs/build-embed/'
 
       [redis]
       uri = 'redis://127.0.0.1:6379/0'
@@ -59,7 +63,7 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("redis-xo.service")
     machine.wait_for_unit("xo-server.service")
     machine.wait_for_open_port(8080)
-    root = "${xen-orchestra-ce}/libexec/xen-orchestra"
+    root = "${root}"
     url = "http://127.0.0.1:8080"
     machine.wait_until_succeeds(f"curl -fsS {url}/rest/v0/docs/swagger.json | ${pkgs.jq}/bin/jq -e '.openapi and .paths'")
     for mount, directory in [
@@ -67,7 +71,7 @@ pkgs.testers.runNixOSTest {
         ("test-xo6", "@xen-orchestra/web/dist"),
         ("test-docs", "docs/build-embed"),
     ]:
-        machine.wait_until_succeeds(f"curl -fsS {url}/{mount}/index.html | cmp - {root}/{directory}/index.html")
+        machine.succeed(f"curl -fsS {url}/{mount}/index.html | ${pkgs.diffutils}/bin/cmp - {root}/{directory}/index.html")
     machine.succeed(f"{root}/@xen-orchestra/vmware-explorer/vectura/vectura --version")
     plugins = machine.succeed(f"cd {root}/packages && printf '%s\\n' xo-server-*").splitlines()
     assert "xo-server-backup-reports" in plugins
