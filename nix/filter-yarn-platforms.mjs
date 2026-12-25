@@ -2,7 +2,7 @@
 // yarnConfigHook uses --ignore-platform. Give tar the literal paths of
 // optional packages that cannot execute on this builder, leaving Yarn's
 // lock validation, offline mirror, workspace links and .bin links intact.
-import { existsSync, globSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, globSync, linkSync, lstatSync, readFileSync, readdirSync, renameSync } from 'node:fs'
 
 const optional = new Set()
 const required = new Set()
@@ -24,6 +24,33 @@ function manifest(file, workspace = false) {
   return pkg
 }
 
+// GNU tar can store repeated, read-only compiler inputs as hard links.
+// Never link executables, package metadata, patch targets or module trees.
+// Yarn has already selected the version at every workspace and .bin link.
+const copies = new Map()
+function shareCompilerFiles(directory, pkg, prefix = '') {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = directory + '/' + entry.name
+    const relative = prefix + entry.name
+    if (entry.isDirectory() && entry.name !== 'node_modules') {
+      shareCompilerFiles(path, pkg, relative + '/')
+      continue
+    }
+    if (!entry.isFile()) continue
+    const compiler = pkg.name === 'typescript' && /^lib\/.*\.(?:js|json)$/.test(relative)
+    if (!compiler && !/\.d\.[cm]?ts(?:\.map)?$/.test(relative)) continue
+    const { mode, size, nlink } = lstatSync(path)
+    if (nlink !== 1 || (mode & 0o111)) continue
+    const key = JSON.stringify([pkg.name, pkg.version, relative, mode, size])
+    const first = copies.get(key)
+    if (first === undefined) copies.set(key, path)
+    else if (readFileSync(first).equals(readFileSync(path))) {
+      linkSync(first, path + '.xo-link')
+      renameSync(path + '.xo-link', path)
+    }
+  }
+}
+
 function scan(directory) {
   if (!lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()) return
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -38,6 +65,10 @@ function scan(directory) {
     if (!pkg.bin && (!supports(pkg.os, process.platform) || !supports(pkg.cpu, process.arch) ||
         !supports(pkg.libc, process.argv[2]))) {
       incompatible.push([path, pkg.name])
+    }
+    if (root.workspaces?.length && typeof pkg.version === 'string' &&
+        (pkg.name === 'typescript' || pkg.name?.startsWith('@types/'))) {
+      shareCompilerFiles(path, pkg)
     }
     scan(path + '/node_modules')
   }

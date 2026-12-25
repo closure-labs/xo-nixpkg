@@ -28,6 +28,21 @@ let
     }).overrideAttrs
       {
         preInstall = ''
+          # Same compiler version, different workspace paths. Preserve all
+          # files except for sharing identical library contents in the tar.
+          for modules in node_modules packages/client/node_modules @fixture/tool/node_modules; do
+            mkdir -p "$modules/typescript/lib" "$modules/@types/node"
+            echo '{"name":"typescript","version":"5.9.3"}' > "$modules/typescript/package.json"
+            echo '{"name":"@types/node","version":"22.0.0"}' > "$modules/@types/node/package.json"
+            echo 'compiler' > "$modules/typescript/lib/typescript.js"
+            echo 'declaration' > "$modules/@types/node/index.d.ts"
+            echo 'executable' > "$modules/typescript/lib/start.js"
+            chmod +x "$modules/typescript/lib/start.js"
+            echo 'AB' > "$modules/typescript/lib/different.js"
+            ln -s typescript.js "$modules/typescript/lib/alias.js"
+          done
+          echo 'CD' > packages/client/node_modules/typescript/lib/different.js
+          echo '{"name":"typescript","version":"5.2.2"}' > @fixture/tool/node_modules/typescript/package.json
           mkdir -p node_modules/{loader/node_modules/arm,consumer,foreign-bin} \
             node_modules/@native/{linux,musl,mac,required} packages/client/node_modules/win
           cat > node_modules/loader/package.json <<'JSON'
@@ -78,6 +93,17 @@ pkgs.runCommand "xo-workspace-deps-test"
     chmod -R u+w work
     cd work
     ${deps.restore}
+    # Restore must preserve symlinks, file modes and version boundaries.
+    root=node_modules/typescript/lib
+    nested=packages/client/node_modules/typescript/lib
+    test "$root/typescript.js" -ef "$nested/typescript.js"
+    test node_modules/@types/node/index.d.ts -ef packages/client/node_modules/@types/node/index.d.ts
+    test ! "$root/typescript.js" -ef @fixture/tool/node_modules/typescript/lib/typescript.js
+    test ! "$root/start.js" -ef "$nested/start.js"
+    test -x "$nested/start.js"
+    test -L "$nested/alias.js"
+    test "$(cat "$nested/different.js")" = CD
+    test "$(cat "$root/different.js")" = AB
     cmp package.json ${src}/package.json
     test node_modules/client -ef packages/client
     test node_modules/@fixture/tool -ef @fixture/tool
