@@ -82,6 +82,21 @@ xo-nixpkg.packages.x86_64-linux.latest.override { withBrowserSourceMaps = true; 
 This only changes final assembly. Both configurations reuse the same compiled
 web apps, server, plugins and embedded documentation.
 
+## TypeScript declarations
+
+Run `nix build .#latest.typeScriptDeclarations` to get the third-party
+declarations and declaration maps separately. Their paths under
+`result/libexec/xen-orchestra` match the corresponding dependencies, including
+nested `node_modules` directories. Use the same channel and revision as XO.
+
+To keep the declarations alongside their packages for development, use
+the following override. It reuses the compiled server and web apps. Both
+configurations retain XO's own declarations and JavaScript source maps.
+
+```nix
+xo-nixpkg.packages.x86_64-linux.latest.override { withTypeScriptDeclarations = true; }
+```
+
 ## Generation-owned XO configuration
 
 Appliance builders can launch `xo-server --nix-generation-config=ABSOLUTE_FILE`
