@@ -11,6 +11,7 @@
   node-gyp,
   pkg-config,
   makeWrapper,
+  runCommand,
   libpng,
   zlib,
   fuse2,
@@ -19,6 +20,7 @@
   source,
   sourceRev,
   version,
+  withBrowserSourceMaps ? false,
   yarnHash,
 }:
 
@@ -192,6 +194,20 @@ stdenv.mkDerivation (
       installPhase = ''
         runHook preInstall
         test -s build-embed/index.html
+        # Docusaurus exposes both stable and cache-busted URLs. Only link
+        # byte-identical files within this tree so both URLs survive copying.
+        (
+          cd build-embed
+          for name in lunr-index search-doc; do
+            cmp "$name.json" "$name-$XO_DOCS_BUILD_ID.json"
+            ln -sf "$name-$XO_DOCS_BUILD_ID.json" "$name.json"
+          done
+          for image in assets/images/mcp-workflow-*.png; do
+            if cmp -s "$image" img/xo5/mcp-workflow.png; then
+              ln -sf ../../img/xo5/mcp-workflow.png "$image"
+            fi
+          done
+        )
         mkdir -p "$out"
         cp -a build-embed "$out/"
         runHook postInstall
@@ -414,6 +430,17 @@ stdenv.mkDerivation (
           --replace-fail "${compilation.revisionMarker}" "${sourceRev}"
       done
 
+      ${lib.optionalString (!withBrowserSourceMaps) ''
+        # Only browser bundles. XO's Node CLI uses its maps for stack traces.
+        for map in "$xo_root"/{packages/xo-web/dist/index.*,node_modules/swagger-ui-dist/*}.map; do
+          test -s "$map"
+          asset="''${map%.map}"
+          test -s "$asset"
+          sed -i -E '/^(\/\/#|\/\*#) sourceMappingURL=[^ ]+\.map( *\*\/)?$/d' "$asset"
+          rm "$map"
+        done
+      ''}
+
       makeWrapper ${runtimeNode.nodejs}/bin/node $out/bin/xo-server \
         --chdir $out/libexec/xen-orchestra \
         --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ fuse2 ]} \
@@ -445,6 +472,11 @@ stdenv.mkDerivation (
       test -s "$xo_root/@xen-orchestra/web/dist/index.html"
       test -s "$xo_root/docs/build-embed/index.html"
       test -s "$xo_root/@xen-orchestra/rest-api/open-api/spec/swagger.json"
+      test -s "$xo_root/packages/xo-server/dist/cli.mjs.map"
+      for asset in packages/xo-web/dist/index.js packages/xo-web/dist/index.css node_modules/swagger-ui-dist/swagger-ui.css; do
+        ${if withBrowserSourceMaps then "test -s" else "test ! -e"} "$xo_root/$asset.map"
+      done
+      test ! -e "$xo_root/node_modules/@tsoa/cli"
       test ! -e "$xo_root/node_modules/@turbo"
       test ! -e "$xo_root/node_modules/@rolldown"
       test -z "$(find "$xo_root" -name '*.bare' -print -quit)"
@@ -458,7 +490,20 @@ stdenv.mkDerivation (
       const { vectura } = await checkDependencies()
       assert.equal(vectura.status, 'success', vectura.error)
 
-      const { pack, extract } = createRequire(path.resolve('package.json'))('tar-stream')
+      // Exercise the retained Node entry points offline, including both
+      // Azure export conditions and the native stream path in fetch-blob.
+      const require = createRequire(path.resolve('package.json'))
+      const azure = await import('@azure/storage-blob')
+      assert.equal(typeof azure.BlobServiceClient, 'function')
+      assert.equal(typeof require('@azure/storage-blob').BlobServiceClient, 'function')
+      assert.equal(typeof (await import('openpgp')).readMessage, 'function')
+      const { Blob } = await import('fetch-blob')
+      assert.equal(await new Response(new Blob(['fixture']).stream()).text(), 'fixture')
+      const { client, xml } = require('@xmpp/client')
+      assert.equal(typeof client({ service: 'xmpp://localhost' }).send, 'function')
+      assert.equal(xml('body', {}, 'fixture').toString(), '<body>fixture</body>')
+
+      const { pack, extract } = require('tar-stream')
       const archive = pack()
       const reader = extract()
       archive.pipe(reader)
@@ -582,6 +627,13 @@ stdenv.mkDerivation (
     '';
 
     passthru = {
+      # Keep the package's single-output contract used by the independent
+      # build proof. These detached maps do not enter the runtime closure.
+      browserSourceMaps = runCommand "xo-browser-source-maps-${version}" { } ''
+        root="$out/libexec/xen-orchestra"
+        install -Dm644 -t "$root/packages/xo-web/dist" ${compilation.xo5}/packages/xo-web/dist/index.*.map
+        install -Dm644 -t "$root/node_modules/swagger-ui-dist" ${server}/node_modules/swagger-ui-dist/*.map
+      '';
       inherit
         channel
         sourceRev
