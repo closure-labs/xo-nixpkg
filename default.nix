@@ -203,10 +203,12 @@ stdenv.mkDerivation (
         assert.equal(parts.length, 2, 'Expected one inline image loader fallback')
         fs.writeFileSync(utils, parts.join('&fallback=file-loader'))
         JS
-        # Rehash the docs output identity so the copied HTML cannot create
-        # a runtime reference to another copy of all documentation.
-        # Map hex e to g to fit the search plugin's Nix alphabet.
-        XO_DOCS_BUILD_ID="$(printf '%s' "$out" | sha256sum | cut -c1-32 | tr e g)"
+        # Nix can redirect $out during --rebuild. Hash the docs source,
+        # dependency archive and build instructions (including the patch)
+        # instead. Map hex e to g to fit the search plugin's Nix alphabet.
+        XO_DOCS_BUILD_ID="$(
+          printf '%s\0' "$src" '${docsDeps}' "$buildPhase" | sha256sum | cut -c1-32 | tr e g
+        )"
         export XO_DOCS_BUILD_ID
         yarn --offline run build:xo-server
         runHook postBuild
