@@ -48,6 +48,19 @@ restore, or 2.2 GiB of archive reads across the shared, server, XO5 and XO6
 builds. All 113,714 retained entries matched in content, mode and link target.
 The tar remains uncompressed so Nix can see embedded store references.
 
+After the platform filter, GNU tar records repeated TypeScript library files
+and declaration files from TypeScript and `@types` packages as hard links.
+The archive builder requires matching names, versions, package-relative
+paths, modes and contents. It skips executable files and symlinks. The
+compiler launchers, Yarn metadata and workspace links remain independent.
+Treat linked files as immutable after restore. Replace a file before writing
+to it if a future build patch needs to change a linked input.
+
+Keep the channel-specific manifests in the derivation identity. Stable and
+latest have different local dependency edges even when their current installs
+produce the same compiler files. The optimization reduces archive and restore
+I/O without changing dependency resolution or the runtime closure.
+
 A docs-only source revision can reuse the server and both web builds. Final
 assembly supplies the short revision to the server and the full revision to
 XO5. Changes to common workspace sources may rebuild all three
