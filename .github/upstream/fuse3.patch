@@ -1,0 +1,319 @@
+diff --git a/default.nix b/default.nix
+index 689b37f..c701d76 100644
+--- a/default.nix
++++ b/default.nix
+@@ -14,7 +14,7 @@
+   runCommand,
+   libpng,
+   zlib,
+-  fuse2,
++  fuse3,
+   channel,
+   docsYarnHash,
+   source,
+@@ -52,9 +52,7 @@ let
+     pkg-config
+   ];
+   nativeLibraries = [
+-    # Upstream fuse-native 2.2.6 requires the FUSE 2 ABI; never pkgs.fuse
+-    # (which now denotes FUSE 3). This dependency is scoped to XO only.
+-    fuse2
++    fuse3
+     zlib
+     libpng
+     stdenv.cc.cc.lib
+@@ -70,65 +68,17 @@ let
+     npm_config_nodedir = "${buildNode}";
+     npm_config_node_gyp = "${node-gyp}/bin/node-gyp";
+     npm_config_python = "${python3}/bin/python3";
+-    LD_LIBRARY_PATH = lib.makeLibraryPath [ fuse2 ];
++    LD_LIBRARY_PATH = lib.makeLibraryPath [ fuse3 ];
+   };
+
+-  # Keep the native build and the shipped JS loader on the same FUSE 2 ABI.
+-  patchFuse = building: ''
+-    if [ -f node_modules/fuse-shared-library-linux/index.js ]; then
+-      node -e '
+-    const fs = require("node:fs")
+-    const q = String.fromCharCode(39)
+-
+-    const file = "node_modules/fuse-shared-library-linux/index.js"
+-    let source = fs.readFileSync(file, "utf8")
+-
+-    function replace(needle, replacement) {
+-      if (!source.includes(needle)) {
+-        throw new Error("cannot find expected fuse-shared-library-linux text: " + needle)
+-      }
+-      source = source.replace(needle, replacement)
+-    }
+-
+-    replace(
+-      "const FUSE = path.join(__dirname, " + q + "libfuse" + q + ")",
+-      "const FUSE = " + q + "${lib.getBin fuse2}" + q
+-    )
+-    replace(
+-      "const lib = path.join(FUSE, " + q + "lib/libfuse.so" + q + ")",
+-      "const lib = " + q + "${lib.getLib fuse2}/lib/libfuse.so" + q
+-    )
+-    replace(
+-      "const include = path.join(FUSE, " + q + "include" + q + ")",
+-      "const include = " + q + "${lib.optionalString building "${lib.getDev fuse2}/include/fuse"}" + q
+-    )
+-
+-    source = source.replace(
+-      /function beforeMount \(cb\) {[\s\S]*?\n}\n\nfunction beforeUnmount/,
+-      "function beforeMount (cb) {\n  if (!cb) cb = noop\n  process.nextTick(cb)\n}\n\nfunction beforeUnmount"
+-    )
+-    source = source.replace(
+-      /function configure \(cb\) {[\s\S]*?\n}\n\nfunction isConfigured/,
+-      "function configure (cb) {\n  if (!cb) cb = noop\n  process.nextTick(cb)\n}\n\nfunction isConfigured"
+-    )
+-    source = source.replace(
+-      /function isConfigured \(cb\) {[\s\S]*?\n}\n\nfunction runAll/,
+-      "function isConfigured (cb) {\n  process.nextTick(cb, null, true)\n}\n\nfunction runAll"
+-    )
+-
+-    fs.writeFileSync(file, source)
+-    '
+-    fi
+-  '';
+-
+ in
+ assert lib.assertMsg (builtins.elem turboConcurrency [
+   1
+   2
+ ]) "Use one or two Turbo workers";
+ assert lib.assertMsg (
+-  lib.versions.major fuse2.version == "2"
+-) "XO upstream fuse-native requires the explicit FUSE 2 compatibility dependency";
++  lib.versions.major fuse3.version == "3"
++) "XO upstream fuse-native requires the FUSE 3 ABI";
+ stdenv.mkDerivation (
+   finalAttrs:
+   let
+@@ -241,7 +191,6 @@ stdenv.mkDerivation (
+       '';
+       buildPhase = ''
+         runHook preBuild
+-        ${patchFuse true}
+         node_gyp_build="$PWD/node_modules/.bin/node-gyp-build"
+         if [ ! -x "$node_gyp_build" ]; then
+           echo "ERROR: Cannot find node-gyp-build in node_modules/.bin" >&2
+@@ -323,7 +272,6 @@ stdenv.mkDerivation (
+       preBuild = ''
+         set -euo pipefail
+
+-        ${patchFuse false}
+         for name in argon2 fuse-native leveldown; do
+           module="node_modules/$name"
+           built="${nativeAddons}/$name"
+@@ -401,7 +349,7 @@ stdenv.mkDerivation (
+       python3
+       node-gyp
+       buildNode
+-      (lib.getDev fuse2)
++      (lib.getDev fuse3)
+       workspaceDeps
+       docsDeps
+       yarn'
+@@ -443,8 +391,8 @@ stdenv.mkDerivation (
+
+       makeWrapper ${runtimeNode.nodejs}/bin/node $out/bin/xo-server \
+         --chdir $out/libexec/xen-orchestra \
+-        --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ fuse2 ]} \
+-        --prefix PATH : ${lib.makeBinPath [ (lib.getBin fuse2) ]} \
++        --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ fuse3 ]} \
++        --prefix PATH : ${lib.makeBinPath [ (lib.getBin fuse3) ]} \
+         --add-flags "packages/xo-server/dist/cli.mjs"
+
+       runHook postInstall
+@@ -599,9 +547,9 @@ stdenv.mkDerivation (
+
+       addon_deps="$(ldd "''${fuse_addons[0]}")"
+       printf '%s\n' "$addon_deps"
+-      printf '%s\n' "$addon_deps" | grep -q 'libfuse\.so\.2'
+-      if printf '%s\n' "$addon_deps" | grep -q 'libfuse3\.so'; then
+-        echo 'fuse-native unexpectedly links libfuse3' >&2
++      printf '%s\n' "$addon_deps" | grep -q 'libfuse3\.so\.3'
++      if printf '%s\n' "$addon_deps" | grep -q 'libfuse\.so'; then
++        echo 'fuse-native unexpectedly links the obsolete FUSE ABI' >&2
+         exit 1
+       fi
+
+diff --git a/docs/ci-build-performance.md b/docs/ci-build-performance.md
+index 545c9a9..26807da 100644
+--- a/docs/ci-build-performance.md
++++ b/docs/ci-build-performance.md
+@@ -66,7 +66,7 @@ archive. Dependencies, present peers and compatible optional packages follow
+ Node's lookup order. Missing required dependencies and dangling links fail
+ the build. XO5, XO6 and Docusaurus contribute their compiled assets. Vectura
+ is built from Rust source so the helper uses a Nix-compatible ELF loader.
+-The runtime keeps the addon checks for FUSE 2, Argon2 and Leveldown.
++The runtime keeps the addon checks for FUSE 3, Argon2 and Leveldown.
+
+ ### Repeatable comparison
+
+diff --git a/docs/configuration.md b/docs/configuration.md
+index 3bdbda2..251f220 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -54,12 +54,8 @@ Select packages directly from the locked input:
+ }
+ ```
+
+-Xen Orchestra's upstream `fuse-native` addon still requires libfuse2, supplied
+-only to XO through the [pinned compatibility leaf](../nix/fuse2-compat/README.md).
+-FUSE 2 is end-of-life; this does not replace the host's FUSE 3 configuration or
+-automatically install a privileged mount helper. Libvhdi's
+-`vhdimount` uses libfuse3. A host running both should enable the kernel FUSE
+-device and grant its service users the required FUSE permissions.
++XO's native binding and libvhdi's `vhdimount` both use libfuse3. Enable the
++kernel FUSE device and grant the service users the required permissions.
+
+ ## Binary cache
+
+diff --git a/docs/nixpkgs-submission.md b/docs/nixpkgs-submission.md
+index 5611483..15356a3 100644
+--- a/docs/nixpkgs-submission.md
++++ b/docs/nixpkgs-submission.md
+@@ -14,10 +14,6 @@ XO server does not require building libvhdi. See the
+
+ ## What still needs work
+
+-- Resolve the upstream `fuse-native` dependency on the end-of-life FUSE 2 ABI.
+-  XO uses a [private compatibility package](../nix/fuse2-compat/README.md).
+-  Replacing it with FUSE 3 without porting the binding would break file
+-  restore. Keep libvhdi on FUSE 3 throughout.
+ - Port one immutable release to a Nixpkgs source fetcher. The flake projects
+   files from already available inputs. A `fetchFromGitHub` result is a
+   derivation. Move source projection, reading root resolutions, selecting
+diff --git a/docs/testing.md b/docs/testing.md
+index 4e61da5..b7f4d42 100644
+--- a/docs/testing.md
++++ b/docs/testing.md
+@@ -117,7 +117,7 @@ full run when no prepared output is supplied. CI checks:
+ - reproducible closure assertions and SPDX/CycloneDX documents for every XO
+   channel
+ - upstream/install checks and exclusive FUSE3 linkage for `libvhdi`
+-- XO `fuse-native` libfuse2 linkage and absence of bundled/prebuilt FUSE files
++- XO `fuse-native` libfuse3 linkage and absence of bundled/prebuilt FUSE files
+ - updater, trusted-queue, schema-v2 runtime, shell, and ruleset fixtures
+ - immutable XO package-tag fixtures covering version normalization, channel
+   no-ops, idempotency, conflicts, ancestry, and gated-checkout validation
+diff --git a/flake.nix b/flake.nix
+index 943bcfd..e866408 100644
+--- a/flake.nix
++++ b/flake.nix
+@@ -102,9 +102,6 @@ rec {
+               source.rev == pin.rev
+             ) "XO ${channel} flake input disagrees with its source pin";
+             pkgs.callPackage ./default.nix {
+-              # Upstream XO still uses fuse-native's FUSE 2 API. Keep the
+-              # compatibility leaf private; libvhdi and pkgs.fuse stay on v3.
+-              fuse2 = pkgs.callPackage ./nix/fuse2-compat { };
+               inherit channel source;
+               inherit (pin) docsYarnHash version yarnHash;
+               sourceRev = pin.rev;
+diff --git a/nix/tests/xo-server-service.nix b/nix/tests/xo-server-service.nix
+index dc6e200..e67e55b 100644
+--- a/nix/tests/xo-server-service.nix
++++ b/nix/tests/xo-server-service.nix
+@@ -2,7 +2,7 @@
+
+ let
+   root = "${xen-orchestra-ce}/libexec/xen-orchestra";
+-  fuse2 = pkgs.callPackage ../fuse2-compat { };
++  inherit (pkgs) fuse3;
+   # Read through the installed native binding. An ABI or helper-path check
+   # alone cannot tell whether a guest can actually mount and unmount.
+   fuseTest = pkgs.writeText "xo-fuse-read.cjs" ''
+@@ -123,7 +123,7 @@ pkgs.testers.runNixOSTest {
+             f" | ${pkgs.diffutils}/bin/cmp - {root}/docs/build-embed/{asset}"
+         )
+     machine.succeed(
+-        "PATH=${pkgs.lib.getBin fuse2}/bin:$PATH timeout 45 "
++        "PATH=${pkgs.lib.getBin fuse3}/bin:$PATH timeout 45 "
+         "${xen-orchestra-ce.nodejs}/bin/node ${fuseTest}"
+     )
+     machine.succeed(f"{root}/@xen-orchestra/vmware-explorer/vectura/vectura --version")
+diff --git a/tests/test_fuse_compat.py b/tests/test_fuse_compat.py
+index 5f1911a..f877580 100644
+--- a/tests/test_fuse_compat.py
++++ b/tests/test_fuse_compat.py
+@@ -1,44 +1,23 @@
+ # SPDX-License-Identifier: Apache-2.0
+-"""Keep the upstream FUSE 2 exception private, pinned, and ABI checked."""
+-import hashlib
++"""Check the system FUSE 3 ABI and the standalone libvhdi pin."""
+ import json
+ from pathlib import Path
+-import re
+ import unittest
+
+ ROOT = Path(__file__).resolve().parents[1]
+-LEAF = ROOT / 'nix/fuse2-compat'
+
+
+ class FuseCompatibility(unittest.TestCase):
+-    def test_canonical_source_and_patch_pins_are_preserved(self):
+-        expression = (LEAF / 'default.nix').read_text()
+-        for value in ('version = "2.9.9"', 'owner = "libfuse"', 'repo = "libfuse"',
+-                      'sha256-dgjM6M7xk5MHi9xPyCyvF0vq0KM8UCsEYBcMhkrdvfs=',
+-                      '914871b20a901e3e1e981c92bc42b1c93b7ab81b',
+-                      'sha256-6hqu5npSUN8I7XLZRiCl+b60Sweb1n2ZZz5LroIzkvA=',
+-                      '8a970396fca7aca2d5a761b8e7a8242f1eef14c9',
+-                      'sha256-ELYBW/wxRcSMssv7ejCObrpsJHtOPJcGq33B9yHQII4=',
+-                      'stdenv.hostPlatform.isAarch64 || stdenv.hostPlatform.isLoongArch64'):
+-            self.assertIn(value, expression)
+-        for name, digest in {
+-            'fuse2-Do-not-set-FUSERMOUNT_DIR.patch': '8c569e35a405e581ee451806b77d9abc571304b80d4381c36c817c98048779a3',
+-            'fuse2-gettext-0.25.patch': '71e8462076d5787af8b8835be6d9c34290af3e981b21790e877ba3c3730297d5',
+-        }.items():
+-            self.assertEqual(hashlib.sha256((LEAF / name).read_bytes()).hexdigest(), digest)
+-        self.assertIn('Nixpkgs/NixOS contributors', (LEAF / 'COPYING').read_text())
+-
+-    def test_only_xo_receives_compatibility_dependency(self):
++    def test_no_private_fuse_dependency(self):
++        self.assertFalse((ROOT / 'nix/fuse2-compat').exists())
+         flake = (ROOT / 'flake.nix').read_text()
+-        self.assertEqual(flake.count('pkgs.callPackage ./nix/fuse2-compat'), 1)
+-        self.assertIn('fuse2 = pkgs.callPackage ./nix/fuse2-compat { };', flake)
++        self.assertNotIn('fuse2', flake)
+         self.assertIn('inherit (libvhdi-nixpkg.packages.${system}) libvhdi;', flake)
+         xo = (ROOT / 'default.nix').read_text()
+-        self.assertIn('lib.versions.major fuse2.version == "2"', xo)
+-        self.assertNotIn('  fuse,', xo)
+-        self.assertIn('${lib.getDev fuse2}/include/fuse', xo)
+-        self.assertIn('${lib.getLib fuse2}/lib/libfuse.so', xo)
+-        self.assertNotIn('include/fuse3', xo)
++        self.assertIn('lib.versions.major fuse3.version == "3"', xo)
++        self.assertNotIn('fuse2', xo)
++        self.assertIn('(lib.getDev fuse3)', xo)
++        self.assertIn('getBin fuse3', (ROOT / 'nix/tests/xo-server-service.nix').read_text())
+
+     def test_libvhdi_uses_a_locked_closure_labs_archive_and_shared_nixpkgs(self):
+         lock = json.loads((ROOT / 'flake.lock').read_text())
+@@ -55,22 +34,9 @@ class FuseCompatibility(unittest.TestCase):
+         xo = (ROOT / 'default.nix').read_text()
+         for value in ('rebuildNodeModuleFromSource node_modules/fuse-native',
+                       'require(root + "/node_modules/fuse-native")',
+-                      "grep -q 'libfuse\\.so\\.2'", "grep -q 'libfuse3\\.so'",
++                      "grep -q 'libfuse3\\.so\\.3'", "grep -q 'libfuse\\.so'",
+                       'fuse-native binary prebuilds remain', 'fuse-native bundled libfuse remains'):
+             self.assertIn(value, xo)
+-        expression = (LEAF / 'default.nix').read_text()
+-        self.assertIn('#define FUSE_USE_VERSION 29', expression)
+-        self.assertIn('struct fuse_chan *', expression)
+-        self.assertIn('test -e "$out/lib/libfuse.so.2"', expression)
+-        self.assertNotIn('chmod u+s', expression)
+-        self.assertIn('FUSERMOUNT_DIR="/run/wrappers/bin"', expression)
+-        self.assertIn('end-of-life', (LEAF / 'README.md').read_text())
+-
+-    def test_leaf_changes_validate_all_xo_channels_not_an_unrelated_libvhdi_abi(self):
+-        cfg = json.loads((ROOT / 'ci/classifier.json').read_text())
+-        for path in ('nix/fuse2-compat/default.nix', 'nix/fuse2-compat/fuse2-gettext-0.25.patch'):
+-            rule = next(r for r in cfg['pathRules'] if re.search(r['pattern'], path))
+-            self.assertTrue({'xo-latest', 'xo-stable', 'xo-rolling', 'xo-fuse-linkage'} <= set(rule['validation']))
+
+
+ if __name__ == '__main__':

@@ -305,6 +305,44 @@ nix flake lock --accept-flake-config
 nix build --accept-flake-config --no-link .#libvhdi .#packages.x86_64-linux.libvhdi.tests.fixed-vhd
 ```
 
+## Upstream monitoring
+
+The [organization registry](https://github.com/closure-labs/.github/blob/main/registry.toml)
+tracks upstream work. XO tests the actual locked sources before proposing
+edits. Run one worker at a time in a clean checkout on Linux with Git,
+authenticated read-only GitHub CLI access, Python 3.11+ and Nix.
+
+```bash
+python3 tests/test_upstream.py
+python3 .github/upstream/prepare.py xo-libvhdi
+python3 .github/upstream/prepare.py xo-permissions
+python3 .github/upstream/prepare.py xo-fuse
+```
+
+A successful worker can leave a tested diff for a draft PR. An ineligible
+candidate leaves the checkout unchanged. The workflow does not publish
+packages or approve changes.
+
+- **libvhdi** follows a strictly newer release on the standalone main
+  branch. Only the SHA-256 archive URL and its lock entry may change.
+  The candidate must pass FUSE 3 linkage, fixed VHD and the fixed and
+  dynamic VHDX tests at the 4 GiB and 32 GiB boundaries.
+- **Backup permissions** require all three channel pins to use
+  `fs.constants.R_OK | fs.constants.W_OK`. The local patch can coexist
+  with mixed pins. Before retiring it, each channel must pass the check
+  on the actual access mode sent by the compiled handler.
+- **FUSE** requires a registry `fuse-native` 3.x candidate compatible
+  with our Yarn selector and addon interface on all three channels.
+  [XO #10609](https://github.com/vatesfr/xen-orchestra/pull/10609) alone
+  does not establish this. A fork, rename or different interface needs a
+  reviewed port. The proposed cleanup removes the private package, checks
+  system FUSE 3 linkage in each build, exercises mount, read and unmount
+  in a KVM guest, and runs the isolated restore fixtures.
+- **Node** uses the organization's LTS observation for reporting.
+  `update-node-lts.yml` independently applies the hold in
+  `nix/sources/node-lts.json` through 2028-04-30 UTC and verifies matching
+  full and slim Nixpkgs runtimes before proposing a new major.
+
 ## Testing
 
 ```bash

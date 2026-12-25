@@ -81,8 +81,11 @@ let
       postPatch = ''
         # XO imports fs-extra, which omits the direct flags on Node 24.
         # Undefined | undefined would silently check existence only.
-        substituteInPlace @xen-orchestra/fs/src/local.js \
-          --replace-fail 'fs.R_OK | fs.W_OK' 'fs.constants.R_OK | fs.constants.W_OK'
+        # The three locked channels can adopt the fix independently.
+        if grep -Fq 'fs.R_OK' @xen-orchestra/fs/src/local.js || ! grep -Fq 'fs.constants.R_OK | fs.constants.W_OK' @xen-orchestra/fs/src/local.js; then
+          substituteInPlace @xen-orchestra/fs/src/local.js \
+            --replace-fail 'fs.R_OK | fs.W_OK' 'fs.constants.R_OK | fs.constants.W_OK'
+        fi
       '';
       buildPhase = ''
         runHook preBuild
