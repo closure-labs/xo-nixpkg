@@ -133,8 +133,11 @@ stdenv.mkDerivation (
     workspaceDeps = mkWorkspaceDeps {
       inherit (finalAttrs) src yarnOfflineCache;
     };
+    # A read-only flake check can compute the projected store path without
+    # creating it. Read manifests and yarn.lock from the locked input itself.
+    docsRoot = "${finalAttrs.src}/docs";
     docsDeps = mkWorkspaceDeps {
-      src = docsSource;
+      src = docsRoot;
       yarnOfflineCache = finalAttrs.docsYarnOfflineCache;
       docs = true;
     };
@@ -159,13 +162,12 @@ stdenv.mkDerivation (
 
     # Project only the documentation subtree out of the locked flake input.
     # Application-only edits should leave the docs path and search ID unchanged.
-    docsSource = builtins.path {
-      path = "${finalAttrs.src}/docs";
-      name = "xo-docs-source";
-    };
     embeddedDocs = stdenv.mkDerivation {
       name = "xo-embedded-docs";
-      src = docsSource;
+      src = builtins.path {
+        path = docsRoot;
+        name = "xo-docs-source";
+      };
       nativeBuildInputs = yarnInputs;
       yarnOfflineCache = finalAttrs.docsYarnOfflineCache;
       env = {
@@ -366,7 +368,7 @@ stdenv.mkDerivation (
     docsYarnOfflineCache = fetchYarnDeps {
       yarnLock = builtins.path {
         name = "xo-docs-yarn.lock";
-        path = "${docsSource}/yarn.lock";
+        path = "${docsRoot}/yarn.lock";
       };
       hash = docsYarnHash;
     };

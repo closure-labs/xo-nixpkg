@@ -140,7 +140,10 @@ def realize_roots(plan, nix, deadline):
     print("stage: dependencies-only", flush=True)
     dependencies = sorted({item for names in roots.values()
                            for item in inputs(plan[names[0]]["description"], root_drvs)})
-    command(nix + ["build", "--no-link", "--no-write-lock-file", *dependencies], deadline, 75 * 60, False)
+    # This phase now compiles Vectura and the workspaces for all three
+    # channels serially. Keep the 225-minute deadline, reserving ten
+    # minutes per offline assembly and thirty for the service test.
+    command(nix + ["build", "--no-link", "--no-write-lock-file", *dependencies], deadline, 165 * 60, False)
     absent(root_outputs)
 
     results = {}
@@ -148,7 +151,7 @@ def realize_roots(plan, nix, deadline):
         print("stage: fresh-offline-root-" + "+".join(names), flush=True)
         absent([output])
         command(nix + ["build", "--offline", "--option", "substitute", "false", "--no-link", drv + "^out"],
-                deadline, 50 * 60, False)
+                deadline, 10 * 60, False)
         require(command(["nix-store", "--query", "--deriver", output], deadline) == drv)
         actual_hash, size = nar_hash(output, deadline)
         info = json.loads(command(nix + ["path-info", "--json", "--json-format", "1", output], deadline))

@@ -12,15 +12,18 @@
 let
   # The locked flake inputs already exist at evaluation time. A downstream
   # fetchFromGitHub source must instead be unpacked by the builder (no IFD).
-  fetched = lib.any (context: context ? outputs) (lib.attrValues (builtins.getContext "${src}"));
+  # Interpolating a local path would first copy it into the store. A
+  # read-only flake check cannot read back a copy it only calculated.
+  root = toString src;
+  fetched = lib.any (context: context ? outputs) (lib.attrValues (builtins.getContext root));
   directories =
     path: lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir path));
-  scopes = lib.filter (name: name == "packages" || lib.hasPrefix "@" name) (directories src);
+  scopes = lib.filter (name: name == "packages" || lib.hasPrefix "@" name) (directories root);
   workspaces = lib.concatMap (
     scope:
     map (name: "${scope}/${name}") (
-      lib.filter (name: builtins.pathExists "${src}/${scope}/${name}/package.json") (
-        directories "${src}/${scope}"
+      lib.filter (name: builtins.pathExists "${root}/${scope}/${name}/package.json") (
+        directories "${root}/${scope}"
       )
     )
   ) scopes;
@@ -30,7 +33,7 @@ let
   manifestFiles =
     dir:
     let
-      pkg = builtins.fromJSON (builtins.readFile "${src}/${dir}/package.json");
+      pkg = builtins.fromJSON (builtins.readFile "${root}/${dir}/package.json");
       expected = lib.optionals (!docs && dir == ".") [
         "@*/*"
         "packages/*"
@@ -49,17 +52,17 @@ let
     assert lib.assertMsg (
       (pkg.workspaces or [ ]) == expected
     ) "Unexpected workspaces in ${dir}/package.json, review the XO Yarn installation";
-    lib.genAttrs (lib.filter (path: builtins.pathExists "${src}/${path}") binPaths) (_: "")
+    lib.genAttrs (lib.filter (path: builtins.pathExists "${root}/${path}") binPaths) (_: "")
     // {
       "${dir}/package.json" = builtins.toJSON (removeAttrs pkg [ "scripts" ]);
     };
   inputFiles =
     manifestFiles "."
     // lib.mergeAttrsList (map manifestFiles (lib.optionals (!docs) workspaces))
-    // lib.genAttrs (lib.filter (path: builtins.pathExists "${src}/${path}") [
+    // lib.genAttrs (lib.filter (path: builtins.pathExists "${root}/${path}") [
       ".npmrc"
       ".yarnrc"
-    ]) (path: builtins.readFile "${src}/${path}");
+    ]) (path: builtins.readFile "${root}/${path}");
 in
 stdenv.mkDerivation (
   finalAttrs:
