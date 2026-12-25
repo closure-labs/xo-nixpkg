@@ -21,6 +21,7 @@
   sourceRev,
   version,
   withBrowserSourceMaps ? false,
+  withTypeScriptDeclarations ? false,
   yarnHash,
 }:
 
@@ -281,6 +282,18 @@ stdenv.mkDerivation (
         runHook postInstall
       '';
     };
+    # Match nested dependencies too. Do not follow workspace links or split
+    # XO's own exported declarations (for example @vates/types/xo).
+    findDeclarations = ''find . -regextype posix-extended -regex '.*/node_modules/.*\.d\.[cm]?ts(\.map)?' -type f'';
+    # Both developer configurations preserve the original paths and contents.
+    checkDeclarations = ''
+      (
+        set -o pipefail
+        (cd ${server} && ${findDeclarations} -exec sha256sum {} +) \
+          | (cd "$xo_root" && sha256sum --check --status)
+      )
+    '';
+
     server = stdenv.mkDerivation {
       name = "xo-server-runtime";
       patches = [
@@ -414,6 +427,9 @@ stdenv.mkDerivation (
       # Preserve executable bits on the server CLI and dependency scripts.
       cp -a --no-preserve=ownership ${server}/. "$xo_root/"
       chmod -R u+w "$xo_root"
+      ${lib.optionalString (!withTypeScriptDeclarations) ''
+        (cd "$xo_root" && ${findDeclarations} -delete)
+      ''}
       # Keep the Rust dependency independent of the JS compilation.
       mkdir -p "$xo_root/@xen-orchestra/vmware-explorer/vectura"
       ln -s ${lib.getExe vectura} "$xo_root/@xen-orchestra/vmware-explorer/vectura/vectura"
@@ -473,6 +489,13 @@ stdenv.mkDerivation (
       test -s "$xo_root/docs/build-embed/index.html"
       test -s "$xo_root/@xen-orchestra/rest-api/open-api/spec/swagger.json"
       test -s "$xo_root/packages/xo-server/dist/cli.mjs.map"
+      test -s "$xo_root/@vates/types/dist/xo.d.mts"
+      ${
+        if withTypeScriptDeclarations then
+          checkDeclarations
+        else
+          ''test -z "$(cd "$xo_root" && ${findDeclarations} -print -quit)"''
+      }
       for asset in packages/xo-web/dist/index.js packages/xo-web/dist/index.css node_modules/swagger-ui-dist/swagger-ui.css; do
         ${if withBrowserSourceMaps then "test -s" else "test ! -e"} "$xo_root/$asset.map"
       done
@@ -661,6 +684,15 @@ stdenv.mkDerivation (
         root="$out/libexec/xen-orchestra"
         install -Dm644 -t "$root/packages/xo-web/dist" ${compilation.xo5}/packages/xo-web/dist/index.*.map
         install -Dm644 -t "$root/node_modules/swagger-ui-dist" ${server}/node_modules/swagger-ui-dist/*.map
+      '';
+      typeScriptDeclarations = runCommand "xo-typescript-declarations-${version}" { } ''
+        set -o pipefail
+        xo_root="$out/libexec/xen-orchestra"
+        mkdir -p "$xo_root"
+        cd ${server}
+        ${findDeclarations} -print0 | tar -cf - --null -T - | tar -C "$xo_root" -xf -
+        test ! -e "$xo_root/@vates/types/dist/xo.d.mts"
+        ${checkDeclarations}
       '';
       inherit
         channel
