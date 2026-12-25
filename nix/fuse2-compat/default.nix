@@ -29,11 +29,10 @@ stdenv.mkDerivation (finalAttrs: {
   __structuredAttrs = true;
 
   patches =
-    lib.optional (stdenv.hostPlatform.isAarch64 || stdenv.hostPlatform.isLoongArch64)
-      (fetchpatch {
-        url = "https://github.com/libfuse/libfuse/commit/914871b20a901e3e1e981c92bc42b1c93b7ab81b.patch";
-        hash = "sha256-6hqu5npSUN8I7XLZRiCl+b60Sweb1n2ZZz5LroIzkvA=";
-      })
+    lib.optional (stdenv.hostPlatform.isAarch64 || stdenv.hostPlatform.isLoongArch64) (fetchpatch {
+      url = "https://github.com/libfuse/libfuse/commit/914871b20a901e3e1e981c92bc42b1c93b7ab81b.patch";
+      hash = "sha256-6hqu5npSUN8I7XLZRiCl+b60Sweb1n2ZZz5LroIzkvA=";
+    })
     ++ [
       ./fuse2-Do-not-set-FUSERMOUNT_DIR.patch
       (fetchpatch {
@@ -43,8 +42,18 @@ stdenv.mkDerivation (finalAttrs: {
       ./fuse2-gettext-0.25.patch
     ];
 
-  nativeBuildInputs = [ autoreconfHook gettext ];
-  outputs = [ "bin" "out" "dev" "man" ];
+  nativeBuildInputs = [
+    autoreconfHook
+    gettext
+  ];
+  outputs = [
+    "bin"
+    "out"
+    "dev"
+    "man"
+  ];
+  # The bin output only links to these two tools and pulls in unrelated tools.
+  disallowedRequisites = [ (lib.getBin util-linux) ];
 
   # Preserve Nixpkgs' host-managed privilege boundary. Never install a setuid
   # wrapper ourselves; non-NixOS hosts may provide fusermount through PATH.
@@ -52,8 +61,8 @@ stdenv.mkDerivation (finalAttrs: {
 
   preConfigure = ''
     substituteInPlace lib/mount_util.c \
-      --replace-fail "/bin/mount" "${lib.getBin util-linux}/bin/mount" \
-      --replace-fail "/bin/umount" "${lib.getBin util-linux}/bin/umount"
+      --replace-fail "/bin/mount" "${util-linux.mount}/bin/mount" \
+      --replace-fail "/bin/umount" "${util-linux.mount}/bin/umount"
     substituteInPlace util/mount.fuse.c \
       --replace-fail "/bin/sh" "${runtimeShell}"
     export MOUNT_FUSE_PATH=$bin/bin
@@ -68,6 +77,8 @@ stdenv.mkDerivation (finalAttrs: {
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
+    test -x ${util-linux.mount}/bin/mount
+    test -x ${util-linux.mount}/bin/umount
     test -f "$dev/include/fuse/fuse.h"
     test -e "$out/lib/libfuse.so.2"
     cat > "$TMPDIR/fuse2-abi.c" <<'C'
@@ -93,7 +104,10 @@ stdenv.mkDerivation (finalAttrs: {
     homepage = "https://github.com/libfuse/libfuse";
     changelog = "https://github.com/libfuse/libfuse/releases/tag/fuse-${finalAttrs.version}";
     platforms = lib.platforms.linux;
-    license = with lib.licenses; [ gpl2Only lgpl21Only ];
+    license = with lib.licenses; [
+      gpl2Only
+      lgpl21Only
+    ];
     outputsToInstall = [ "bin" ];
   };
 })

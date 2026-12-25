@@ -64,6 +64,24 @@ nix eval --raw .#lib.projectVersion
 nix eval --raw .#xen-orchestra-ce.version
 ```
 
+## Browser debugging
+
+The default package keeps the server's Node.js source maps for stack traces.
+XO5 and Swagger UI browser maps are separate. To get the matching files from
+the same checkout, run `nix build .#latest.browserSourceMaps`. The paths under
+`result/libexec/xen-orchestra` mirror the installed package. Use the same
+channel and revision as the server when loading maps in browser developer tools.
+
+To serve maps alongside the bundles and keep their original source map
+comments, use this override in a consuming flake.
+
+```nix
+xo-nixpkg.packages.x86_64-linux.latest.override { withBrowserSourceMaps = true; }
+```
+
+This only changes final assembly. Both configurations reuse the same compiled
+web apps, server, plugins and embedded documentation.
+
 ## Generation-owned XO configuration
 
 Appliance builders can launch `xo-server --nix-generation-config=ABSOLUTE_FILE`

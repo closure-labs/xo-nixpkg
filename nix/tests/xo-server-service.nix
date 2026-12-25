@@ -2,11 +2,44 @@
 
 let
   root = "${xen-orchestra-ce}/libexec/xen-orchestra";
+  fuse2 = pkgs.callPackage ../fuse2-compat { };
+  # Read through the installed native binding. An ABI or helper-path check
+  # alone cannot tell whether a guest can actually mount and unmount.
+  fuseTest = pkgs.writeText "xo-fuse-read.cjs" ''
+    const assert = require('node:assert/strict')
+    const fs = require('node:fs/promises')
+    const { promisify } = require('node:util')
+    const Fuse = require('${root}/node_modules/fuse-native')
+    async function test() {
+      const dir = await fs.mkdtemp('/tmp/xo-fuse-')
+      const data = Buffer.from('XO restore fixture')
+      const volume = new Fuse(dir, {
+        getattr(path, cb) {
+          if (path === '/') return cb(0, { mode: 0o40755 })
+          if (path === '/fixture') return cb(0, { mode: 0o100444, size: data.length })
+          cb(Fuse.ENOENT)
+        },
+        open(path, flags, cb) { cb(0, 1) },
+        read(path, fd, buffer, length, offset, cb) {
+          cb(offset >= data.length ? 0 : data.copy(buffer, 0, offset, offset + length))
+        },
+      })
+      await promisify(volume.mount).call(volume)
+      try {
+        assert.deepEqual(await fs.readFile(dir + '/fixture'), data)
+      } finally {
+        await promisify(volume.unmount).call(volume)
+      }
+      await fs.rmdir(dir)
+    }
+    test().catch(error => { console.error(error); process.exit(1) })
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "xo-server-service";
 
   nodes.machine = {
+    boot.kernelModules = [ "fuse" ];
     services.redis.servers.xo = {
       enable = true;
       port = 6379;
@@ -84,6 +117,15 @@ pkgs.testers.runNixOSTest {
             f" | ${pkgs.diffutils}/bin/cmp - {root}/{directory}/index.html",
             timeout=ready,
         )
+    for asset in ["lunr-index.json", "search-doc.json"]:
+        machine.succeed(
+            f"curl -fsS --max-time 10 {url}/test-docs/{asset}"
+            f" | ${pkgs.diffutils}/bin/cmp - {root}/docs/build-embed/{asset}"
+        )
+    machine.succeed(
+        "PATH=${pkgs.lib.getBin fuse2}/bin:$PATH timeout 45 "
+        "${xen-orchestra-ce.nodejs}/bin/node ${fuseTest}"
+    )
     machine.succeed(f"{root}/@xen-orchestra/vmware-explorer/vectura/vectura --version")
     plugins = machine.succeed(f"cd {root}/packages && printf '%s\\n' xo-server-*").splitlines()
     assert "xo-server-backup-reports" in plugins

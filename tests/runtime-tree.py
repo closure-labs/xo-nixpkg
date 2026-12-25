@@ -86,6 +86,89 @@ class RuntimeTree(unittest.TestCase):
         self.assertTrue((self.out / path).is_dir())
         self.assertFalse((self.out / "node_modules/bare-fs").exists())
 
+    def rest_fixture(self, code):
+        self.package("packages/xo-server", "xo-server", dependencies={"@xen-orchestra/rest-api": "1"})
+        rest = self.package("@xen-orchestra/rest-api", "@xen-orchestra/rest-api",
+                            dependencies={"tsoa": "^6.6.0"})
+        self.package("node_modules/@tsoa/runtime", "@tsoa/runtime", version="6.6.0")
+        self.package("node_modules/tsoa", "tsoa", dependencies={"@tsoa/cli": "6"})
+        (self.root / "node_modules/@xen-orchestra").mkdir()
+        (self.root / "node_modules/@xen-orchestra/rest-api").symlink_to(rest)
+        (rest / "dist").mkdir()
+        (rest / "dist/controller.mjs").write_text(code)
+        (rest / "dist/controller.mjs.map").write_text("{}")
+        return rest
+
+    def test_only_compiled_rest_imports_use_runtime(self):
+        code = "import { Controller, Get, } from 'tsoa';\n"
+        source = self.rest_fixture(code)
+        self.run_stage()
+        rest = self.out / "@xen-orchestra/rest-api"
+        self.assertEqual((source / "dist/controller.mjs").read_text(), code)
+        self.assertEqual((rest / "dist/controller.mjs").read_text(), code.replace("tsoa", "@tsoa/runtime"))
+        self.assertTrue((rest / "dist/controller.mjs.map").is_file())
+        self.assertEqual(json.loads((rest / "package.json").read_text())["dependencies"],
+                         {"@tsoa/runtime": "^6.6.0"})
+        self.assertFalse((self.out / "node_modules/tsoa").exists())
+        self.assertTrue((self.out / "node_modules/@tsoa/runtime/package.json").is_file())
+
+    def test_unreviewed_tsoa_imports_fail(self):
+        rest = self.rest_fixture("")
+        for code in ("import { generateRoutes } from 'tsoa';", "import('tsoa');",
+                     "require('@tsoa/cli');", "import 'tsoa/dist/cli';", ""):
+            (rest / "dist/controller.mjs").write_text(code)
+            with self.subTest(code=code), self.assertRaisesRegex(ValueError, "tsoa"):
+                self.run_stage()
+
+    def test_new_tsoa_runtime_requires_review(self):
+        self.rest_fixture("import { Get } from 'tsoa';\n")
+        self.package("node_modules/@tsoa/runtime", "@tsoa/runtime", version="6.7.0")
+        with self.assertRaisesRegex(ValueError, "review updated @tsoa/runtime"):
+            self.run_stage()
+
+    def test_skip_only_reviewed_dependency_edges(self):
+        self.package("packages/xo-server", "xo-server",
+                     dependencies={"@xmpp/client": "0", "fetch-blob": "3", "@babel/core": "7"})
+        self.package("node_modules/@xmpp/client", "@xmpp/client", version="0.13.6",
+                     dependencies={"@babel/core": "7", "@babel/cli": "7", "@xmpp/tls": "0"})
+        self.package("node_modules/@babel/core", "@babel/core")
+        self.package("node_modules/@xmpp/tls", "@xmpp/tls")
+        self.package("node_modules/fetch-blob", "fetch-blob", version="3.2.0",
+                     dependencies={"web-streams-polyfill": "3"})
+        self.run_stage()
+        self.assertTrue((self.out / "node_modules/@babel/core").is_dir())
+        self.assertTrue((self.out / "node_modules/@xmpp/tls").is_dir())
+        self.package("node_modules/fetch-blob", "fetch-blob", version="3.2.1",
+                     dependencies={"web-streams-polyfill": "3"})
+        with self.assertRaisesRegex(ValueError, "missing web-streams-polyfill"):
+            self.run_stage()
+
+    def test_platform_variants_preserve_node_and_unknown_exports(self):
+        self.package("packages/xo-server", "xo-server", dependencies={
+            "@azure/client": "1", "@azure/new": "1", "openpgp": "5"})
+        variants = {"import": "esm", "require": "commonjs", "browser": "browser",
+                    "react-native": "react-native"}
+        entries = {mode: {"default": f"./dist/{path}/index.js"} for mode, path in variants.items()}
+        changed = entries | {"node": "./dist/browser/index.js"}
+        for name, exports in (("@azure/client", entries), ("@azure/new", changed)):
+            root = self.package("node_modules/" + name, name, exports={".": exports})
+            for path in variants.values():
+                (root / "dist" / path).mkdir(parents=True)
+                (root / "dist" / path / "index.js").touch()
+        pgp = self.package("node_modules/openpgp", "openpgp", version="5.11.3",
+                           main="dist/node/openpgp.min.js", module="dist/node/openpgp.min.mjs")
+        (pgp / "dist/node").mkdir(parents=True)
+        (pgp / "dist/openpgp.min.js").touch()
+        (pgp / "dist/node/openpgp.min.js").touch()
+        (pgp / "LICENSE").touch()
+        self.run_stage()
+        modules = self.out / "node_modules"
+        self.assertEqual({p.name for p in (modules / "@azure/client/dist").iterdir()}, {"esm", "commonjs"})
+        self.assertTrue((modules / "@azure/new/dist/browser/index.js").is_file())
+        self.assertTrue((modules / "openpgp/LICENSE").is_file())
+        self.assertTrue((modules / "openpgp/dist/node/openpgp.min.js").is_file())
+        self.assertFalse((modules / "openpgp/dist/openpgp.min.js").exists())
+
     def test_missing_dependencies_fail(self):
         for field in ("dependencies", "peerDependencies"):
             self.package("packages/xo-server", "xo-server", **{field: {"missing": "1"}})
