@@ -58,17 +58,6 @@ class Guards(unittest.TestCase):
         self.assertEqual(M.safe_error(ValueError('HTTP 403 PRIVATE_TOKEN')), 'read-http-403')
         self.assertEqual(M.safe_error(M.Blocked('source-revision')), 'source-revision')
 
-    def test_workflow_is_single_event_read_only_and_has_no_secrets(self):
-        text=(ROOT/'.github/workflows/restore-capacity.yml').read_text()
-        self.assertIn('types: [opened]', text)
-        self.assertNotIn('pull_request_target', text)
-        self.assertNotIn('workflow_dispatch', text)
-        self.assertNotIn('secrets.', text)
-        self.assertNotRegex(text, r'\b(?:contents|packages|actions|attestations|id-token):\s*write')
-        for required in ('MemoryMax=4G','MemorySwapMax=0','CPUQuota=200%','NIX_REMOTE=local','persist-credentials: false'):
-            self.assertIn(required,text)
-        self.assertIn('ref: '+M.SOURCE,text)
-
     def test_probe_does_not_call_publication_leaves(self):
         text=(ROOT/'ci/validate-restore-capacity.py').read_text()
         for forbidden in ("command(['cachix'", "command(['git', 'push'", "packets.push(", "remote_handoff(", "Journal(", "publication-gate"):
@@ -76,9 +65,9 @@ class Guards(unittest.TestCase):
         self.assertIn("os.environ.pop(name, None)",text)
         self.assertIn("transport.validate_manifest(evidence, native['transport'])",text)
 
-    def test_classifier_maps_all_new_execution_paths_without_publication(self):
+    def test_classifier_validates_probe_and_fixtures_without_publication(self):
         cfg=json.loads((ROOT/'ci/classifier.json').read_text())
-        for path in ('ci/validate-restore-capacity.py','tests/test_restore_capacity.py','.github/workflows/restore-capacity.yml'):
+        for path in ('ci/validate-restore-capacity.py','tests/test_restore_capacity.py'):
             rule=next(r for r in cfg['pathRules'] if re.search(r['pattern'],path))
             self.assertEqual(rule['validation'], ['*']);self.assertEqual(rule['publication'], [])
 

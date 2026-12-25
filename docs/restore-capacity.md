@@ -1,8 +1,10 @@
-# One-time retained restore capacity check
+# Historical restore capacity check
 
-This diagnostic is not a publisher or admission check. It cannot authorize a
-release. It runs once on opening the same-repository diagnostic/restore-capacity
-PR; later synchronizations do not repeat the multi-gigabyte experiment.
+The one-time workflow for `diagnostic/restore-capacity` has been retired.
+It ran only when that PR opened. The probe and its offline tests remain as a
+record of the experiment. Its results confer no release authority.
+
+## Original experiment
 
 Fixed inputs are qualification 41955054111 attempt 1, product
 16f2a292627931c06ad1241c6d7f274efa1eb423b6752637c01ec363ae1745b7,
