@@ -23,6 +23,19 @@ def identity(path):
     return name, version
 
 
+def module_candidates(root, directory, name):
+    """Yield package paths in Node lookup order, retaining workspace symlinks."""
+    if not re.fullmatch(r"(?:@[^/]+/)?[^/@][^/]*", name) or name.split("/")[-1] in (".", ".."):
+        raise ValueError(f"invalid dependency name: {name}")
+    directory.relative_to(root)
+    while True:
+        if directory.name != "node_modules":
+            yield directory / "node_modules" / name
+        if directory == root:
+            break
+        directory = directory.parent
+
+
 def collect(root, source_rev):
     root = Path(root).resolve()
     root_manifest = json.loads((root / "package.json").read_text())
@@ -81,15 +94,11 @@ def collect(root, source_rev):
     for directory, (component, data) in manifests.items():
         refs = set()
         for name in set(data.get("dependencies", {})) | set(data.get("optionalDependencies", {})) | set(data.get("peerDependencies", {})):
-            current = Path(directory)
-            while True:
-                target = (current / "node_modules" / name).resolve()
+            for candidate in module_candidates(root, Path(directory), name):
+                target = candidate.resolve()
                 if str(target) in manifests:
                     refs.add(manifests[str(target)][0]["bom-ref"])
                     break
-                if current == root or current == current.parent:
-                    break
-                current = current.parent
         dependencies.append({"ref": component["bom-ref"], "dependsOn": sorted(refs)})
     return {"components": sorted(components, key=lambda c: c["bom-ref"]),
             "dependencies": sorted(dependencies, key=lambda c: c["ref"]),

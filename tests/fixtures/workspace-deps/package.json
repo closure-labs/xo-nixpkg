@@ -1,0 +1,6 @@
+{
+  "name": "fixture",
+  "private": true,
+  "workspaces": ["@*/*", "packages/*"],
+  "scripts": { "postinstall": "exit 1" }
+}

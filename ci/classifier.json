@@ -375,7 +375,7 @@
       ]
     },
     {
-      "pattern": "^tests/(native-runtime-cleanup\\.py|strip-exclusions\\.sh)$",
+      "pattern": "^tests/(runtime-tree\\.py|native-runtime-cleanup\\.py|strip-exclusions\\.sh)$",
       "validation": [
         "native-runtime-cleanup",
         "repository-policy"
@@ -383,7 +383,7 @@
       "publication": []
     },
     {
-      "pattern": "^tests/yarn-cache\\.sh$",
+      "pattern": "^tests/(yarn-cache\\.sh$|workspace-deps\\.nix$|fixtures/workspace-deps/)",
       "validation": [
         "yarn-cache-fixtures",
         "repository-policy"
@@ -598,7 +598,7 @@
       "publication": []
     },
     {
-      "pattern": "^(default\\.nix|nix/(fetch-normalized-yarn-deps|prefetch-yarn-deps|yarn-platform-tools|runtime-node)\\.nix|nix/(retry-yarn-fetch|normalize-yarn-cache|strip-exclusions)\\.sh|nix/patches/|nix/fuse2-compat/)",
+      "pattern": "^(default\\.nix|nix/(fetch-normalized-yarn-deps|prefetch-yarn-deps|workspace-deps|compile-workspaces|vectura|runtime-node)\\.nix|nix/(retry-yarn-fetch|normalize-yarn-cache|strip-exclusions)\\.sh|nix/runtime-tree\\.py$|nix/patches/|nix/fuse2-compat/)",
       "validation": [
         "xo-latest",
         "xo-stable",
@@ -664,7 +664,30 @@
       ]
     },
     {
-      "pattern": "^nix/supply-(protector\\.(nix|sh)|inventory\\.py)$",
+      "pattern": "^nix/supply-inventory\\.py$",
+      "validation": [
+        "repository-policy",
+        "xo-latest",
+        "xo-stable",
+        "xo-rolling",
+        "supply-protector-latest",
+        "supply-protector-stable",
+        "supply-protector-rolling",
+        "xo-fuse-linkage",
+        "xo-server-service",
+        "classifier-fixtures"
+      ],
+      "publication": [
+        "xo-latest",
+        "xo-stable",
+        "xo-rolling",
+        "supply-protector-latest",
+        "supply-protector-stable",
+        "supply-protector-rolling"
+      ]
+    },
+    {
+      "pattern": "^nix/supply-protector\\.(nix|sh)$",
       "validation": [
         "repository-policy",
         "supply-protector-latest",

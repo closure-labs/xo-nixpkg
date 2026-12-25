@@ -1,7 +1,8 @@
 { pkgs }:
 
 let
-  yarn = pkgs.yarn.override { nodejs = pkgs.nodejs_22; };
+  inherit (pkgs.callPackage ./runtime-node.nix { }) buildNode;
+  yarn = pkgs.yarn.override { nodejs = buildNode; };
 in
 rec {
   packages = [
@@ -18,7 +19,7 @@ rec {
     pkgs.nixd
     pkgs.nixfmt
     pkgs.node-gyp
-    pkgs.nodejs_22
+    buildNode
     pkgs.pkg-config
     pkgs.python3
     pkgs.shellcheck

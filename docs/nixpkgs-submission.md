@@ -1,117 +1,46 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# Nixpkgs Submission Guide
+# Xen Orchestra and Nixpkgs
 
-Submit `libvhdi` first as a standalone Nixpkgs package. Closure Labs owns
-`xo-nixpkg` and its release channels, signed cache, and supply-chain evidence.
-Revisit a single-release Xen Orchestra package after the blockers below are resolved.
+The immediate goal is to keep the three XO channels fast to rebuild and small
+to install. A single-release Xen Orchestra package for Nixpkgs is a longer-term
+goal. Keep the release controller, cache publication and private review
+services in this repository.
 
-## Current Scope
+[libvhdi-nixpkg](https://github.com/closure-labs/libvhdi-nixpkg) owns the
+library, tools and fixed-VHD test. XO pins its packaging archive and reuses
+the XO Nixpkgs input. It is a separate package. Installing or compiling the
+XO server does not require building libvhdi. See the
+[pin update instructions](development.md#updating-libvhdi).
 
-- `xen-orchestra-ce`: maintained in this repo (`default.nix`)
-- The standalone repository maintains `libvhdi` and its fixed-VHD tests. [Standalone libvhdi](https://github.com/closure-labs/libvhdi-nixpkg)
+## What still needs work
 
-## Upstream FUSE compatibility blocker
+- Resolve the upstream `fuse-native` dependency on the end-of-life FUSE 2 ABI.
+  XO uses a [private compatibility package](../nix/fuse2-compat/README.md).
+  Replacing it with FUSE 3 without porting the binding would break file
+  restore. Keep libvhdi on FUSE 3 throughout.
+- Port one immutable release to a Nixpkgs source fetcher. The flake projects
+  files from already available inputs. A `fetchFromGitHub` result is a
+  derivation. Move source projection, reading root resolutions, selecting
+  lockfiles and isolating the Vectura crate into builders or provide
+  separately hashed inputs. Keep import from derivation disabled.
+- Review the normalized Yarn mirror and every carried patch. Document why
+  native addons must be rebuilt, how the upstream Rust tool pins its TLS
+  dependencies and how their security updates will be tracked. Recheck
+  license metadata against the shipped workspaces.
+- Keep the tested `x86_64-linux` scope. Use a registered Nixpkgs maintainer
+  and an update script for a single release. Verify stable Node, OpenSSL,
+  Yarn Classic and Rust availability on the target revision.
 
-XO currently needs the private [FUSE 2 compatibility leaf](../nix/fuse2-compat/README.md)
-for its upstream `fuse-native` dependency. Its packaging follows the former
-Nixpkgs expression, but FUSE 2 is end-of-life and was removed from Nixpkgs;
-this local compatibility exception does not imply eligibility for upstream
-submission. Resolve the upstream binding migration or agree an explicit
-maintenance approach before proposing XO to Nixpkgs. Libvhdi remains on FUSE 3.
+## Validation for a future port
 
-The standalone XO package also needs to evaluate with import from derivation
-disabled. `nix/yarn-platform-tools.nix` currently reads `yarn.lock` during
-evaluation. Use checked-in tool metadata or resolve the tools during the build
-when switching the source to a Nixpkgs fetcher.
+Start with the [current package tests](testing.md) and the
+[build and closure measurements](ci-build-performance.md#xo-workspace-builds).
+In a Nixpkgs checkout, evaluate and build the package under
+`pkgs/by-name/xe/xen-orchestra-ce` with import from derivation disabled,
+run its installed-runtime and service tests, and use `nixpkgs-review wip`.
+Compare the result with the same XO release built here. Check both web
+interfaces, embedded docs, all packaged plugins, the VMware helper, backup
+and restore, the NAR size and the full runtime closure.
 
-## Prerequisites
-
-1. Package evaluates/builds locally:
-```bash
-nix flake check --all-systems --no-build
-nix build .#xen-orchestra-ce
-```
-
-2. Source and yarn hashes are current:
-```bash
-./scripts/update.sh --release
-```
-
-3. Metadata is ready for review:
-- `meta.description`, `meta.license`, `meta.platforms`, `meta.mainProgram`
-- `meta.maintainers` should be finalized before PR submission
-
-## xen-orchestra-ce Submission Steps
-
-### Step 1: Prepare nixpkgs Checkout
-
-```bash
-git clone https://github.com/YOUR-USERNAME/nixpkgs.git
-cd nixpkgs
-git remote add upstream https://github.com/NixOS/nixpkgs.git
-```
-
-### Step 2: Create Package Directory
-
-```bash
-mkdir -p pkgs/by-name/xe/xen-orchestra-ce
-```
-
-### Step 3: Port the complete package expression
-
-Copying `default.nix` alone is insufficient: it imports sibling files and expects
-repository-specific arguments. This is a porting checklist, not a ready-to-submit
-Nixpkgs expression. In the new package directory:
-
-- Port `default.nix` to `package.nix`, preserving or adapting
-  `nix/runtime-node.nix` and `nix/yarn-platform-tools.nix` and their relative imports.
-- Replace the injected `source` with a fixed-output source fetcher. Bind
-  `sourceRev`, `version`, `yarnHash` and `docsYarnHash` to the selected immutable
-  channel entry in `nix/sources/xen-orchestra.json`; `channel` is an explicit
-  repository argument, not an automatic Nixpkgs dependency.
-- Resolve the explicit `fuse2` dependency. The local `nix/fuse2-compat` directory
-  includes the compatibility expression and supporting files; copying only XO's
-  expression will not provide it. FUSE 2's EOL status is an upstream acceptance
-  and maintenance concern requiring discussion, not evidence of a categorical
-  Nixpkgs ban. Do not replace libvhdi's FUSE 3 dependency.
-- Verify every remaining `callPackage` argument against the target Nixpkgs
-  revision; repository channel/source inputs are not supplied automatically.
-- Start with the repository's exercised `x86_64-linux` target. Broader platform
-  claims require builds and runtime validation on those platforms.
-
-Do not submit the repository's automation credentials, private evidence registry,
-release controller or Cachix write setup as package build dependencies. They are
-not required to build the ordinary package from public sources.
-
-### Step 4: Finalize Maintainers
-
-- Add yourself to `maintainers/maintainer-list.nix` (if needed)
-- Set `meta.maintainers` in `package.nix` to your maintainer entry
-
-### Step 5: Test in nixpkgs
-
-```bash
-nix-build -A xen-orchestra-ce
-nixpkgs-review wip
-```
-
-### Step 6: Commit and Open PR
-
-```bash
-git checkout -b xen-orchestra-ce-init
-git add pkgs/by-name/xe/xen-orchestra-ce
-git add maintainers/maintainer-list.nix  # if changed
-git commit -m "xen-orchestra-ce: init"
-git push origin xen-orchestra-ce-init
-```
-
-## libvhdi Submission Notes
-
-Use the standalone derivation and fixed-VHD fixtures for any future Nixpkgs
-submission. Follow the standalone repository's validation and maintainer
-instructions. [libvhdi submission guide](https://github.com/closure-labs/libvhdi-nixpkg/blob/main/docs/nixpkgs-submission.md)
-
-## References
-
-- [Nixpkgs Contributing Guide](https://github.com/NixOS/nixpkgs/blob/master/CONTRIBUTING.md)
-- [pkgs/by-name README](https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/README.md)
+See the [Nixpkgs contributing guide](https://github.com/NixOS/nixpkgs/blob/master/CONTRIBUTING.md)
+and [by-name conventions](https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/README.md).

@@ -23,6 +23,12 @@ pkgs.testers.runNixOSTest {
       hostname = '127.0.0.1'
       port = 8080
 
+      # Only this loopback test VM exposes the assets without a login.
+      [http.publicMounts]
+      '/test-xo5' = '../xo-web/dist/'
+      '/test-xo6' = '../../@xen-orchestra/web/dist/'
+      '/test-docs' = '../../docs/build-embed/'
+
       [redis]
       uri = 'redis://127.0.0.1:6379/0'
     '';
@@ -35,6 +41,7 @@ pkgs.testers.runNixOSTest {
         "redis-xo.service"
       ];
       requires = [ "redis-xo.service" ];
+      path = [ pkgs.openssl ];
 
       environment.HOME = "/var/lib/xo";
       serviceConfig = {
@@ -52,6 +59,22 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("redis-xo.service")
     machine.wait_for_unit("xo-server.service")
     machine.wait_for_open_port(8080)
+    root = "${xen-orchestra-ce}/libexec/xen-orchestra"
+    url = "http://127.0.0.1:8080"
+    machine.wait_until_succeeds(f"curl -fsS {url}/rest/v0/docs/swagger.json | ${pkgs.jq}/bin/jq -e '.openapi and .paths'")
+    for mount, directory in [
+        ("test-xo5", "packages/xo-web/dist"),
+        ("test-xo6", "@xen-orchestra/web/dist"),
+        ("test-docs", "docs/build-embed"),
+    ]:
+        machine.wait_until_succeeds(f"curl -fsS {url}/{mount}/index.html | cmp - {root}/{directory}/index.html")
+    machine.succeed(f"{root}/@xen-orchestra/vmware-explorer/vectura/vectura --version")
+    plugins = machine.succeed(f"cd {root}/packages && printf '%s\\n' xo-server-*").splitlines()
+    assert "xo-server-backup-reports" in plugins
+    for plugin in plugins:
+        name = plugin.removeprefix("xo-server-")
+        machine.wait_until_succeeds(f"journalctl -u xo-server.service -o cat | grep -F 'successfully register {name}'")
+    machine.fail("journalctl -u xo-server.service -o cat | grep -F 'failed register '")
     machine.succeed("systemctl status xo-server.service --no-pager")
     machine.succeed("systemctl is-active --quiet xo-server.service")
   '';

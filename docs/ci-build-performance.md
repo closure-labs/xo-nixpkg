@@ -5,6 +5,116 @@ The CI gate still runs all selected contracts. A cache hit restores authenticate
 build bytes; it does not restore a test result, scanner verdict, security baseline,
 product approval, publication permission, tag or release.
 
+## XO workspace builds
+
+XO 6.11, 6.12 and the pinned master revision use Yarn Classic 1.22.22.
+The upstream [CI job](https://github.com/vatesfr/xen-orchestra/blob/abebeb4ff191b6507e7b52f5d1c74bdf6e200894/.github/workflows/ci.yml#L28)
+accepts Node `>=22.12`. The [source guide](https://github.com/vatesfr/xen-orchestra/blob/abebeb4ff191b6507e7b52f5d1c74bdf6e200894/docs/docs/getting-started/installation/install-from-sources.md#nodejs)
+recommends the current LTS. The separate QA suite requires Node 24 or newer.
+This package selects Node 26 (Lithium). Keep the build headers, Yarn
+interpreter, native addons and slim runtime on the
+same Node major when changing the pin. Rebuild and test all three channels
+before migrating.
+
+[Partial evaluation](https://fzakaria.com/2026/12/21/minifying-nix-builds-with-partial-evaluation)
+helps when the build inputs tell us which work is reusable. Here the inputs
+are locked source files and the output of Yarn's offline install. The
+separate libvhdi package uses upstream flags to skip probes for external
+libraries when it will use bundled copies. Neither build needs a machine's
+recorded compiler commands or a pre-generated configure cache.
+
+| Package attribute | Input boundary |
+| --- | --- |
+| `workspaceDeps`, `docsDeps` | Respective offline mirrors, Yarn configuration, manifests without scripts, workspace bin locations and build tools |
+| `nativeAddons` | Normalized lock, root resolutions, Node headers, compiler and native libraries |
+| `shared` | Upstream dependencies of the server, plugins, both web apps and the backup archive, including generated OpenAPI data |
+| `server`, `xo5`, `xo6` | Shared build, workspace cache and each part's own source projection |
+| `embeddedDocs` | Documentation subtree, docs cache and search patch |
+| `vectura` | VMware helper source, locked Cargo dependencies and Rust toolchain |
+
+The two dependency archives cost build-store space. They keep the original
+relative workspace links and nested versions so changing an application file
+does not require another install. They are excluded from the runtime closure.
+A docs-only source revision can reuse the server and both web builds. Final
+assembly supplies the short revision to the server and the full revision to
+XO5. Changes to common workspace sources may rebuild all three
+application parts. Inspect the output paths to see which stages actually match.
+
+```bash
+nix eval --option allow-import-from-derivation false --json .#packages.x86_64-linux \
+  --apply 'ps: builtins.mapAttrs (_: p: builtins.mapAttrs (_: d: d.outPath) {
+    inherit (p) workspaceDeps docsDeps nativeAddons shared server xo5 xo6 embeddedDocs vectura;
+    package = p;
+  }) { inherit (ps) latest stable rolling; }' | jq
+```
+
+The installed server keeps all discovered plugin roots and the backup
+archive. Dependencies, present peers and compatible optional packages follow
+Node's lookup order. Missing required dependencies and dangling links fail
+the build. XO5, XO6 and Docusaurus contribute their compiled assets. Vectura
+is built from Rust source so the helper uses a Nix-compatible ELF loader.
+The runtime keeps the addon checks for FUSE 2, Argon2 and Leveldown.
+
+### Repeatable comparison
+
+Compare the same release, Nixpkgs revision, machine and substitution policy
+on both sides. Start from independent stores for a cold comparison. Repeat
+with the dependency derivations already present for a warm comparison.
+Measure a real source edit separately from a no-op cache hit. Record peak
+memory, wall time, worker counts and CPU load. Use `--rebuild` on a specific
+stage to compare its result with an existing local build.
+
+```bash
+time nix build --no-link --cores 2 --max-jobs 1 -L .#latest
+out=$(nix path-info .#latest)
+nix path-info -S --json "$out"
+nix path-info -r "$out" | wc -l
+nix-store --dump "$out" | zstd -3 -c | wc -c
+du -s -B1 --apparent-size "$out/libexec/xen-orchestra/node_modules"
+nix build --no-link .#supply-protector-latest .#checks.x86_64-linux.xo-server-service
+```
+
+`turboConcurrency` defaults to 1. To compare two workers, use
+`packages.x86_64-linux.latest.override { turboConcurrency = 2; }` in a
+flake consumer. Check identical NAR contents and memory usage before changing
+the default. Turbo workers are separate from the number of concurrent Nix
+builders. The service test needs a KVM-capable Linux builder.
+
+### XO 6.12.0 on Node 26.14.0
+
+Both builds used XO `c694c368` and Nixpkgs `a349d4b3` on x86_64 Linux.
+The comparison includes the Node upgrade and all packaging changes.
+
+| Measure | Previous package, Node 22.24.0 | New package, Node 26.14.0 | Reduction |
+| --- | ---: | ---: | ---: |
+| Root `node_modules`, apparent size | 1,353.7 MiB | 211.3 MiB | 84.4% |
+| Package NAR | 1,743.8 MiB | 333.7 MiB | 80.9% |
+| Package NAR compressed with zstd -3 | 468.6 MiB | 83.7 MiB | 82.1% |
+| Full runtime closure, uncompressed | 1,988.0 MiB | 605.5 MiB | 69.5% |
+
+The closure counts all referenced store paths, including Node and the
+separate Vectura executable. It grew from 54 to 59 paths while shrinking
+in bytes. Building Vectura from source took about 19 minutes on a cold
+two-core build. All three channel pins currently reuse that output.
+
+The cloud run used four shared CPU cores, 16 GiB of memory and two Nix build
+cores per derivation. The two cases used the same frozen Yarn archive. These
+are Turbo task times from a single comparison under varying concurrent load.
+They exclude dependency installation, extraction, packaging and Rust compilation.
+The timing comparison preceded the final packaging change to exclude Bare
+runtime binaries. Compilation stayed the same.
+
+| Turbo build | One worker | Two workers | NAR comparison |
+| --- | ---: | ---: | --- |
+| Shared workspaces, 15 tasks | 223.947 s | 156.167 s | Identical |
+| Server and plugins, 20 tasks | 194.286 s | 86.154 s | Identical |
+
+These results support using two workers on a builder with spare memory. The
+run did not isolate peak memory across parallel hosted CI jobs. The default
+remains one. Repeating evaluation with a revision-only change invalidated
+only final assembly. Removing a single source file in each of the docs, XO5
+and server trees invalidated only that component and final assembly.
+
 ## Exact build reuse
 
 The protected base checkout supplies classification, setup and build-controller
@@ -142,7 +252,7 @@ On the local acceptance host, removing verified generated addon metadata and the
 installed npm node-gyp tool reduced latest XO from 74 store paths / 2,270,465,672
 NAR bytes to 55 paths / 2,010,110,608 bytes: 248.3 MiB fewer runtime bytes and 19
 fewer paths. Native Argon2, Leveldown and FUSE checks and the XO service VM passed.
-Node 22.23.3 and OpenSSL 3.5.9 remain the declared stock Nixpkgs runtime.
+That run used stock Node 22.23.3 and OpenSSL 3.5.9 from Nixpkgs.
 
 For the same original 74-path closure, the old XZ exporter took 1,378.87 seconds
 and produced 451,860,480 archive bytes. Zstandard level 3 took 15.51 seconds and

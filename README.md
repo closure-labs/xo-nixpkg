@@ -154,7 +154,7 @@ the packages they describe.
 - [Advanced package and flake configuration](docs/configuration.md)
 - [Development and source updates](docs/development.md)
 - [Testing and CI contracts](docs/testing.md)
-- [Preparing packages for nixpkgs](docs/nixpkgs-submission.md)
+- [Long-term Nixpkgs considerations for XO](docs/nixpkgs-submission.md)
 
 Licensed under [Apache-2.0](LICENSE).
 
@@ -179,9 +179,8 @@ its own resource and runtime limits. Maestro provides this backend.
 
 ## Supported platforms and public builds
 
-The flake currently exports `x86_64-linux` packages and checks. Other Linux
-architectures in package metadata are potential ports, not validated flake
-outputs. No macOS or cross-compilation support is claimed.
+The flake and XO package metadata target `x86_64-linux`. Other architectures,
+macOS and cross-compilation are untested.
 
 Ordinary package builds use public upstream sources and need no Decider key,
 organization membership or Cachix write token. Organization release-review and

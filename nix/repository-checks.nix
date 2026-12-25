@@ -6,6 +6,7 @@
 }:
 
 let
+  inherit (pkgs.callPackage ./runtime-node.nix { }) buildNode;
   fuseArchive = pkgs.fetchurl {
     url = "https://registry.yarnpkg.com/fuse-shared-library-linux/-/fuse-shared-library-linux-1.0.1.tgz";
     hash = "sha512-07MQRSobrBKwW4D7oKm0gM2TwgvZWb+gC08JdiYDG4KBTncxk9ssqEDiDMKll8hpseZufsY2w1yc/feOu2DPmQ==";
@@ -46,6 +47,7 @@ let
   checks = {
     native-runtime-cleanup = mkCheck "native-runtime-cleanup" [ pkgs.python3 ] ''
       PYTHONDONTWRITEBYTECODE=1 python3 source/tests/native-runtime-cleanup.py
+      PYTHONDONTWRITEBYTECODE=1 python3 source/tests/runtime-tree.py
       bash source/tests/strip-exclusions.sh ${pkgs.path + "/pkgs/build-support/setup-hooks/strip.sh"}
     '';
 
@@ -59,10 +61,11 @@ let
           gnused
           gnutar
           gzip
-          yarn
+          (yarn.override { nodejs = buildNode; })
           fixup-yarn-lock
         ])
         ''
+          test -e ${import ../tests/workspace-deps.nix { inherit pkgs; }}
           bash source/tests/yarn-cache.sh ${yarnCacheFixture}
           ${pkgs.lib.concatMapStringsSep "\n"
             (channel: ''
@@ -183,7 +186,7 @@ let
           gnugrep
           jq
           (python3.withPackages (p: [ p.pyyaml ]))
-          nodejs_22
+          buildNode
           patch
           findutils
           oras

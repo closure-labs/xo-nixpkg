@@ -9,8 +9,7 @@ guides when you need more detail:
 - [Development](development.md): toolchain setup, upstream source updates,
   release versioning, and core synchronization
 - [Testing](testing.md): package, linkage, service, fixture, and CI validation
-- [Nixpkgs submission](nixpkgs-submission.md): preparing either package for
-  upstream review
+- [Xen Orchestra and Nixpkgs](nixpkgs-submission.md) covers long-term porting requirements
 
 Project releases use the repository `VERSION`. Package versions remain visible
 on their package attributes and follow their respective upstream sources.

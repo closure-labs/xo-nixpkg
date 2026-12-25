@@ -13,7 +13,7 @@ rec {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     libvhdi-nixpkg = {
-      url = "tarball+https://github.com/closure-labs/libvhdi-nixpkg/archive/510a0065c6b09502f17de14eab8dbe8b3303757441160f5d5e837679e7d41d01.tar.gz";
+      url = "tarball+https://github.com/closure-labs/libvhdi-nixpkg/archive/6a86e95bbde7fb10b7c1c37936f73cdca77d03467b762ccd8a317cc596704e2e.tar.gz";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tack-source = {
@@ -98,7 +98,9 @@ rec {
             let
               pin = sourcePins.xenOrchestra.channels.${channel};
             in
-            assert pkgs.lib.assertMsg (source.rev == pin.rev) "XO ${channel} flake input disagrees with its source pin";
+            assert pkgs.lib.assertMsg (
+              source.rev == pin.rev
+            ) "XO ${channel} flake input disagrees with its source pin";
             pkgs.callPackage ./default.nix {
               # Upstream XO still uses fuse-native's FUSE 2 API. Keep the
               # compatibility leaf private; libvhdi and pkgs.fuse stay on v3.

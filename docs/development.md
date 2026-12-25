@@ -46,11 +46,11 @@ which checks at 06:00 and 18:00 UTC; these are not Nix dependency versions.
 
 With a compatible Devenv already installed, use `devenv shell` and `devenv test`.
 `nix develop --accept-flake-config` remains a plain `mkShellNoCC` alternative.
-The toolchain includes Node.js 22, Yarn classic, Valkey, native Node build
+The toolchain includes Node.js 26 (Lithium), Yarn classic, Valkey, native Node build
 helpers, update tools, Nix linters, actionlint, ShellCheck, and zizmor.
 
-The pinned runtime uses stock Nixpkgs Node 22.23.3 and OpenSSL 3.5.9. Both
-substitute from the official Nix binary cache. `nix/runtime-node.nix` requires
+The runtime uses stock Nixpkgs `nodejs-slim_26` and `openssl_3_5`.
+Builds use the full Node 26 package for Yarn and the native headers. `nix/runtime-node.nix` requires
 the patched OpenSSL series without overriding its source or rebuilding Node;
 the package install check verifies both the reported crypto version and the
 actual mapped library paths.
