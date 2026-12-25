@@ -14,6 +14,7 @@ REST = "@xen-orchestra/rest-api"
 TSOA_EXPORTS = set("""
     Body Controller Delete Deprecated Example Extension Get Hidden Middlewares Patch
     Path Post Put Query Request Response Route Security SuccessResponse Tags ValidateError
+    fetchMiddlewares
 """.split())
 # Omit only these dependencies of the audited versions. Other consumers
 # can still pull in any of these packages, even at the same version.
