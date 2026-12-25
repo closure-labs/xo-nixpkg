@@ -163,7 +163,7 @@ def fuse():
     digest = hashlib.sha256()
     for path in files:
         digest.update(path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
-    if digest.hexdigest() != "46e56a087c9dd09b4f35cbadf49237176c9d4c43a6e4af127c7e70ea930d0a90":
+    if digest.hexdigest() != "b6e18298c9bd77ed268ce4af9a8dd1d2c1a1c2747e6f2359c7802249d036cba8":
         raise ValueError("Private FUSE package changed. Review the removal first.")
     validate_patch("fuse3", files)
 

@@ -215,7 +215,7 @@ index 943bcfd..e866408 100644
                inherit (pin) docsYarnHash version yarnHash;
                sourceRev = pin.rev;
 diff --git a/nix/tests/xo-server-service.nix b/nix/tests/xo-server-service.nix
-index dc6e200..e67e55b 100644
+index 3b3ac22..a9d8c23 100644
 --- a/nix/tests/xo-server-service.nix
 +++ b/nix/tests/xo-server-service.nix
 @@ -2,7 +2,7 @@
@@ -227,12 +227,15 @@ index dc6e200..e67e55b 100644
    # Read through the installed native binding. An ABI or helper-path check
    # alone cannot tell whether a guest can actually mount and unmount.
    fuseTest = pkgs.writeText "xo-fuse-read.cjs" ''
-@@ -123,7 +123,7 @@ pkgs.testers.runNixOSTest {
+@@ -122,9 +122,9 @@ pkgs.testers.runNixOSTest {
+             f"curl -fsS --max-time 10 {url}/test-docs/{asset}"
              f" | ${pkgs.diffutils}/bin/cmp - {root}/docs/build-embed/{asset}"
          )
+-    # Exercise the packaged fusermount without falling back to guest tools.
++    # Exercise the packaged fusermount3 without falling back to guest tools.
      machine.succeed(
--        "PATH=${pkgs.lib.getBin fuse2}/bin:$PATH timeout 45 "
-+        "PATH=${pkgs.lib.getBin fuse3}/bin:$PATH timeout 45 "
+-        "PATH=${pkgs.lib.getBin fuse2}/bin ${pkgs.coreutils}/bin/timeout 45 "
++        "PATH=${pkgs.lib.getBin fuse3}/bin ${pkgs.coreutils}/bin/timeout 45 "
          "${xen-orchestra-ce.nodejs}/bin/node ${fuseTest}"
      )
      machine.succeed(f"{root}/@xen-orchestra/vmware-explorer/vectura/vectura --version")

@@ -51,8 +51,16 @@ stdenv.mkDerivation (finalAttrs: {
     "out"
     "dev"
     "man"
+    "mountHelper"
   ];
-  # The bin output only links to these two tools and pulls in unrelated tools.
+  # Only mount.fuse runs su. XO uses fusermount and libfuse directly.
+  outputChecks = lib.genAttrs [ "bin" "out" ] (_: {
+    disallowedRequisites = [
+      "mountHelper"
+      (lib.getBin shadow.su)
+    ];
+  });
+  # Keep mount and umount without the rest of util-linux.
   disallowedRequisites = [ (lib.getBin util-linux) ];
 
   # Preserve Nixpkgs' host-managed privilege boundary. Never install a setuid
@@ -65,7 +73,7 @@ stdenv.mkDerivation (finalAttrs: {
       --replace-fail "/bin/umount" "${util-linux.mount}/bin/umount"
     substituteInPlace util/mount.fuse.c \
       --replace-fail "/bin/sh" "${runtimeShell}"
-    export MOUNT_FUSE_PATH=$bin/bin
+    export MOUNT_FUSE_PATH=$mountHelper/bin
     export INIT_D_PATH=$TMPDIR/etc/init.d
     export UDEV_RULES_PATH=$TMPDIR/etc/udev/rules.d
     substituteInPlace util/mount.fuse.c \
@@ -79,6 +87,10 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preInstallCheck
     test -x ${util-linux.mount}/bin/mount
     test -x ${util-linux.mount}/bin/umount
+    test -x "$bin/bin/fusermount"
+    test -x "$bin/bin/ulockmgr_server"
+    test ! -e "$bin/bin/mount.fuse"
+    test -x "$mountHelper/bin/mount.fuse"
     test -f "$dev/include/fuse/fuse.h"
     test -e "$out/lib/libfuse.so.2"
     cat > "$TMPDIR/fuse2-abi.c" <<'C'
