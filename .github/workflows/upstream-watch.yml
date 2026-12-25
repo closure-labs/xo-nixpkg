@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Upstream watch
+on:
+  schedule:
+    - cron: '40 9 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Verify without creating draft pull requests
+        type: boolean
+        default: true
+      force:
+        description: Repeat unchanged checks and weekly observations
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    if: github.repository == 'closure-labs/xo-nixpkg' && github.ref == 'refs/heads/main'
+    uses: closure-labs/.github/.github/workflows/upstream-worker.yml@4bdfa31e097fcb21ab843ee4b213113bac77022a
+    with:
+      revision: '4bdfa31e097fcb21ab843ee4b213113bac77022a'
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      force: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+    secrets:
+      DECIDER_CLIENT: ${{ secrets.DECIDER_CLIENT }}
+      DECIDER_KEY: ${{ secrets.DECIDER_KEY }}
