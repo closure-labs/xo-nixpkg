@@ -172,6 +172,48 @@ class RuntimeTree(unittest.TestCase):
         self.assertTrue((modules / "openpgp/dist/node/openpgp.min.js").is_file())
         self.assertFalse((modules / "openpgp/dist/openpgp.min.js").exists())
 
+    def test_redundant_builds_require_exact_node_entry_points(self):
+        variants = {
+            "xml2js": (dict(version="0.6.2", main="./lib/xml2js"),
+                       ["lib/xml2js.bc.js"], ["lib/xml2js.js", "lib/parser.js"]),
+            "moment": (dict(version="2.30.1", main="./moment.js"),
+                       ["min/locales.js", "min/moment.min.js"], ["moment.js", "locale/fr.js"]),
+            "moment-timezone": (dict(version="0.5.48", main="./index.js"),
+                                ["builds/moment-timezone-with-data.js"],
+                                ["index.js", "moment-timezone.js", "data/packed/latest.json"]),
+            "handlebars": (dict(version="4.7.9", main="lib/index.js"),
+                           ["dist/handlebars.js", "dist/handlebars.runtime.amd.min.js"],
+                           ["lib/index.js", "dist/cjs/handlebars.js", "dist/cjs/handlebars.runtime.js"]),
+            "openpgp": (dict(version="5.11.3", main="dist/node/openpgp.min.js", module="dist/node/openpgp.min.mjs"),
+                        ["dist/node/openpgp.js", "dist/node/openpgp.mjs"],
+                        ["dist/node/openpgp.min.js", "dist/node/openpgp.min.mjs", "dist/node/openpgp.min.js.map"]),
+        }
+        self.package("packages/xo-server", "xo-server", dependencies=dict.fromkeys(variants, "*"))
+        for name, (fields, omit, keep) in variants.items():
+            root = self.package("node_modules/" + name, name, **fields)
+            for path in [*omit, *keep, "LICENSE"]:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).touch()
+        self.run_stage()
+        for name, (_, omit, keep) in variants.items():
+            root = self.out / "node_modules" / name
+            for path in omit:
+                self.assertFalse((root / path).exists(), path)
+                self.assertTrue((self.root / "node_modules" / name / path).is_file(), path)
+            for path in [*keep, "LICENSE"]:
+                self.assertTrue((root / path).is_file(), path)
+
+        for key, value in (("version", "99.0.0"), ("main", "other.js"), ("module", "other.mjs"),
+                           ("exports", {".": "./other.js"}), ("imports", {"#entry": "./other.js"})):
+            with self.subTest(field=key):
+                self.out = self.root.parent / key
+                for name, (fields, _, _) in variants.items():
+                    self.package("node_modules/" + name, name, **(fields | {key: value}))
+                self.run_stage()
+                for name, (_, omit, _) in variants.items():
+                    for path in omit:
+                        self.assertTrue((self.out / "node_modules" / name / path).is_file(), path)
+
     def test_missing_dependencies_fail(self):
         for field in ("dependencies", "peerDependencies"):
             self.package("packages/xo-server", "xo-server", **{field: {"missing": "1"}})
