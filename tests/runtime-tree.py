@@ -102,10 +102,13 @@ class RuntimeTree(unittest.TestCase):
     def test_only_compiled_rest_imports_use_runtime(self):
         code = "import { Controller, Get, } from 'tsoa';\n"
         source = self.rest_fixture(code)
+        test_code = "import { fetchMiddlewares } from 'tsoa';\n"
+        (source / "dist/controller.test.mjs").write_text(test_code)
         self.run_stage()
         rest = self.out / "@xen-orchestra/rest-api"
         self.assertEqual((source / "dist/controller.mjs").read_text(), code)
         self.assertEqual((rest / "dist/controller.mjs").read_text(), code.replace("tsoa", "@tsoa/runtime"))
+        self.assertEqual((rest / "dist/controller.test.mjs").read_text(), test_code.replace("tsoa", "@tsoa/runtime"))
         self.assertTrue((rest / "dist/controller.mjs.map").is_file())
         self.assertEqual(json.loads((rest / "package.json").read_text())["dependencies"],
                          {"@tsoa/runtime": "^6.6.0"})

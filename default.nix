@@ -544,6 +544,13 @@ stdenv.mkDerivation (
       XO_GENERATION_APP_DIR="$xo_root/packages/xo-server" \
         ${runtimeNode.nodejs}/bin/node --test ${./tests/test-xo-generation-config.mjs}
 
+      # The rolling controller tests exercise tsoa middleware metadata on
+      # restore routes. Older stable snapshots predate this test module.
+      controller_test="$xo_root/@xen-orchestra/rest-api/dist/backup-archives/backup-archive.controller.test.mjs"
+      if [ -f "$controller_test" ]; then
+        ${runtimeNode.nodejs}/bin/node --test --test-isolation=none "$controller_test"
+      fi
+
       XO_INSTALL_ROOT="$xo_root" ${runtimeNode.nodejs}/bin/node <<'JS'
       const assert = require("node:assert/strict");
       const fs = require("node:fs");
