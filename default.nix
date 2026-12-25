@@ -184,10 +184,32 @@ stdenv.mkDerivation (
         runHook preBuild
         echo '792c072bf2923791252b10c3dfc9dd6eee5cbd85d80429143fcdd433ef7bad1c  node_modules/docusaurus-lunr-search/src/index.js' | sha256sum --check --status
         patch --batch --fuzz=0 -p1 -d node_modules/docusaurus-lunr-search < ${./nix/patches/docusaurus-lunr-search-reproducible.patch}
-        # Rehash the docs output identity so the copied HTML cannot create
-        # a runtime reference to another copy of all documentation.
-        # Map hex e to g to fit the search plugin's Nix alphabet.
-        XO_DOCS_BUILD_ID="$(printf '%s' "$out" | sha256sum | cut -c1-32 | tr e g)"
+        # Docusaurus serializes the site config into the browser bundle. Let
+        # it resolve these modules from the site directory at build time.
+        for module in docusaurus-lunr-search ./src/clientModules/{matomo,movedAnchors}.ts; do
+          substituteInPlace docusaurus.config.ts --replace-fail "require.resolve('$module')" "'$module'"
+        done
+        # Webpack hashes the inline image loader query verbatim. Use the
+        # package name only if url-loader resolves the same fallback file.
+        node <<'JS'
+        const assert = require('node:assert/strict')
+        const fs = require('node:fs')
+        const { createRequire } = require('node:module')
+        const utils = require.resolve('./node_modules/@docusaurus/utils/lib/webpackUtils.js')
+        const fromUtils = createRequire(utils)
+        const fromUrlLoader = createRequire(fromUtils.resolve('url-loader'))
+        assert.equal(fromUrlLoader.resolve('file-loader'), fromUtils.resolve('file-loader'))
+        const query = "&fallback=''${(0, pathUtils_1.escapePath)(require.resolve('file-loader'))}"
+        const parts = fs.readFileSync(utils, 'utf8').split(query)
+        assert.equal(parts.length, 2, 'Expected one inline image loader fallback')
+        fs.writeFileSync(utils, parts.join('&fallback=file-loader'))
+        JS
+        # Nix can redirect $out during --rebuild. Hash the docs source,
+        # dependency archive and build instructions (including the patch)
+        # instead. Map hex e to g to fit the search plugin's Nix alphabet.
+        XO_DOCS_BUILD_ID="$(
+          printf '%s\0' "$src" '${docsDeps}' "$buildPhase" | sha256sum | cut -c1-32 | tr e g
+        )"
         export XO_DOCS_BUILD_ID
         yarn --offline run build:xo-server
         runHook postBuild
@@ -195,6 +217,13 @@ stdenv.mkDerivation (
       installPhase = ''
         runHook preInstall
         test -s build-embed/index.html
+        for module in matomo movedAnchors; do
+          grep -Fq "/src/clientModules/$module.ts" .docusaurus/client-modules.js
+        done
+        if grep -rFl -- "$(pwd -P)/" build-embed; then
+          echo 'Embedded docs contain the absolute build directory' >&2
+          exit 1
+        fi
         # Docusaurus exposes both stable and cache-busted URLs. Only link
         # byte-identical files within this tree so both URLs survive copying.
         (
