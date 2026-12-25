@@ -60,13 +60,12 @@ class GitleaksSetup(unittest.TestCase):
         self.assertIn('github.event.pull_request.base.sha || github.event.merge_group.base_sha', required)
         self.assertIn('.github/actions/setup-gitleaks/action.yml', required)
         self.assertIn('--config "$GITHUB_WORKSPACE/controller/.gitleaks.toml"', required)
-        for filename in ('gitleaks-policy-fixtures.yml', 'diagnostic-secret-triage.yml'):
-            source = (ROOT / '.github/workflows' / filename).read_text()
-            self.assertIn('uses: ./.github/actions/setup-gitleaks', source)
-            self.assertIn('GITLEAKS_BINARY: ${{ steps.gitleaks.outputs.binary }}', source)
-            self.assertNotIn('releases/download/', source)
-            self.assertNotIn('${{ secrets.', source)
-            self.assertIn('pinned actionlint 1.7.12 cannot parse $/', source)
+        source = (ROOT / '.github/workflows/gitleaks-policy-fixtures.yml').read_text()
+        self.assertIn('uses: ./.github/actions/setup-gitleaks', source)
+        self.assertIn('GITLEAKS_BINARY: ${{ steps.gitleaks.outputs.binary }}', source)
+        self.assertNotIn('releases/download/', source)
+        self.assertNotIn('${{ secrets.', source)
+        self.assertIn('pinned actionlint 1.7.12 cannot parse $/', source)
 
 
 if __name__ == '__main__':

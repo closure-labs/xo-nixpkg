@@ -232,15 +232,6 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(facts['shebangClass'], 'nix-node')
         self.assertFalse(facts['matchesPinned043AfterSupportedShebangNormalization'])
 
-    def test_no_authority_or_publication(self):
-        workflow = (Path(__file__).resolve().parents[1]/'.github/workflows/compare-retained-nars.yml').read_text()
-        self.assertNotIn('write', workflow)
-        self.assertNotIn('secrets.', workflow)
-        self.assertIn('persist-credentials: false', workflow)
-        self.assertIn('timeout --signal=TERM --kill-after=15s 2700s', workflow)
-        self.assertIn('attestations: read', workflow)
-        self.assertNotIn('pull_request_target', workflow)
-
 
 if __name__ == '__main__':
     unittest.main()

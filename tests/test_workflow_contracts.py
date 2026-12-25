@@ -9,6 +9,19 @@ WORKFLOWS = ROOT / '.github/workflows'
 
 
 class WorkflowContracts(unittest.TestCase):
+    def test_historical_diagnostics_are_not_automated(self):
+        for path in (ROOT / '.github').rglob('*.y*ml'):
+            with self.subTest(path=path):
+                self.assertNotRegex(path.read_text(),
+                                    r'\b(?:compare-retained-nars|diagnostic-secret-triage|validate-restore-capacity)\.py\b')
+
+    def test_independent_builds_cover_yarn_platform_selection_and_fuse(self):
+        import yaml
+        workflow = yaml.load((WORKFLOWS / 'reproducible-builds.yml').read_text(), Loader=yaml.BaseLoader)
+        paths = workflow['on']['pull_request']['paths']
+        self.assertIn('nix/filter-yarn-platforms.mjs', paths)
+        self.assertIn('nix/fuse2-compat/**', paths)
+
     def test_every_setup_nix_call_passes_the_required_token(self):
         for path in WORKFLOWS.glob('*.yml'):
             source = path.read_text()
