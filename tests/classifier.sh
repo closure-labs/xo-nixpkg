@@ -278,7 +278,7 @@ done
 
 # Similar names, unknown paths, and a package change cannot hide behind a unit
 # fixture. Exercise the production classifier on both PR and queue events.
-for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra tests/test-xo-generation-config.mjs nix/runtime-node.nix nix/sources/node-lts.json; do
+for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra tests/test-xo-generation-config.mjs nix/runtime-node.nix nix/sources/node-lts.json nix/workspace-deps.nix nix/filter-yarn-platforms.mjs; do
   parent=$(git -C "$fixture" rev-parse HEAD)
   mkdir -p "$(dirname "$fixture/$path")"
   printf 'changed real or unknown contract\n' >"$fixture/$path"
@@ -295,6 +295,9 @@ for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra t
       any(.jobs.validate.plan.targets[]; .name == "xo-fuse-linkage") and
       (if $path == "nix/runtime-node.nix" then
         any(.jobs.validate.plan.targets[]; .name == "xo-latest")
+       elif ($path == "nix/workspace-deps.nix" or $path == "nix/filter-yarn-platforms.mjs") then
+        (["xo-latest","xo-stable","xo-rolling","yarn-cache-fixtures","supply-protector-latest"]
+          - [.jobs.validate.plan.targets[].name]) == []
        elif $path == "nix/sources/node-lts.json" then
         (["xo-latest","xo-stable","xo-rolling","automation-fixtures","yarn-cache-fixtures"]
           - [.jobs.validate.plan.targets[].name]) == []
