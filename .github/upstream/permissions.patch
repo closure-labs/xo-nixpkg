@@ -1,0 +1,20 @@
+diff --git a/nix/compile-workspaces.nix b/nix/compile-workspaces.nix
+index fe4937d..3b733ae 100644
+--- a/nix/compile-workspaces.nix
++++ b/nix/compile-workspaces.nix
+@@ -78,15 +78,6 @@ let
+     // {
+       name = "xo-shared-workspaces";
+       src = project "shared";
+-      postPatch = ''
+-        # XO imports fs-extra, which omits the direct flags on Node 24.
+-        # Undefined | undefined would silently check existence only.
+-        # The three locked channels can adopt the fix independently.
+-        if grep -Fq 'fs.R_OK' @xen-orchestra/fs/src/local.js || ! grep -Fq 'fs.constants.R_OK | fs.constants.W_OK' @xen-orchestra/fs/src/local.js; then
+-          substituteInPlace @xen-orchestra/fs/src/local.js \
+-            --replace-fail 'fs.R_OK | fs.W_OK' 'fs.constants.R_OK | fs.constants.W_OK'
+-        fi
+-      '';
+       buildPhase = ''
+         runHook preBuild
+         ${turbo}
