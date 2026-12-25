@@ -60,18 +60,30 @@ pkgs.testers.runNixOSTest {
   };
 
   testScript = ''
+    from datetime import timedelta
+
     machine.wait_for_unit("redis-xo.service")
     machine.wait_for_unit("xo-server.service")
     machine.wait_for_open_port(8080)
     root = "${root}"
     url = "http://127.0.0.1:8080"
-    machine.wait_until_succeeds(f"curl -fsS {url}/rest/v0/docs/swagger.json | ${pkgs.jq}/bin/jq -e '.openapi and .paths'")
+    ready = timedelta(minutes=2)
+    machine.wait_until_succeeds(
+        f"curl -fsS --max-time 10 {url}/rest/v0/docs/swagger.json -o /tmp/swagger.json"
+        " && ${pkgs.jq}/bin/jq -e '.openapi and .paths' /tmp/swagger.json",
+        timeout=ready,
+    )
+    # XO can serve the API before it has registered the static mounts.
     for mount, directory in [
         ("test-xo5", "packages/xo-web/dist"),
         ("test-xo6", "@xen-orchestra/web/dist"),
         ("test-docs", "docs/build-embed"),
     ]:
-        machine.succeed(f"curl -fsS {url}/{mount}/index.html | ${pkgs.diffutils}/bin/cmp - {root}/{directory}/index.html")
+        machine.wait_until_succeeds(
+            f"curl -fsS --max-time 10 {url}/{mount}/index.html"
+            f" | ${pkgs.diffutils}/bin/cmp - {root}/{directory}/index.html",
+            timeout=ready,
+        )
     machine.succeed(f"{root}/@xen-orchestra/vmware-explorer/vectura/vectura --version")
     plugins = machine.succeed(f"cd {root}/packages && printf '%s\\n' xo-server-*").splitlines()
     assert "xo-server-backup-reports" in plugins
