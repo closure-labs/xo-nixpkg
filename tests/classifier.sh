@@ -278,7 +278,7 @@ done
 
 # Similar names, unknown paths, and a package change cannot hide behind a unit
 # fixture. Exercise the production classifier on both PR and queue events.
-for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra tests/test-xo-generation-config.mjs nix/runtime-node.nix; do
+for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra tests/test-xo-generation-config.mjs nix/runtime-node.nix nix/sources/node-lts.json; do
   parent=$(git -C "$fixture" rev-parse HEAD)
   mkdir -p "$(dirname "$fixture/$path")"
   printf 'changed real or unknown contract\n' >"$fixture/$path"
@@ -295,6 +295,9 @@ for path in tests/test_unreviewed_fixture.py tests/test_gate_overhead.py.extra t
       any(.jobs.validate.plan.targets[]; .name == "xo-fuse-linkage") and
       (if $path == "nix/runtime-node.nix" then
         any(.jobs.validate.plan.targets[]; .name == "xo-latest")
+       elif $path == "nix/sources/node-lts.json" then
+        (["xo-latest","xo-stable","xo-rolling","automation-fixtures","yarn-cache-fixtures"]
+          - [.jobs.validate.plan.targets[].name]) == []
        else (.jobs.validate.plan.targets | length) == 19 end) and
       .jobs.publish.enabled == false
     ' <<<"$selected" >/dev/null

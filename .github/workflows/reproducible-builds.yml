@@ -4,6 +4,13 @@ on:
   pull_request:
     paths:
       - default.nix
+      - nix/compile-workspaces.nix
+      - nix/workspace-deps.nix
+      - nix/runtime-tree.py
+      - nix/supply-inventory.py
+      - nix/runtime-node.nix
+      - nix/sources/node-lts.json
+      - nix/vectura.nix
       - nix/patches/**
       - nix/cleanup-turbo-logs.sh
       - nix/cleanup-native-build-metadata.py

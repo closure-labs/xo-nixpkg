@@ -1,12 +1,12 @@
 {
   lib,
   stdenv,
+  callPackage,
+  turboConcurrency ? 1,
   fetchYarnDeps,
-  openssl_3_5,
   yarn,
   yarnConfigHook,
   writableTmpDirAsHomeHook,
-  nodejs_22,
   python3,
   node-gyp,
   pkg-config,
@@ -23,105 +23,16 @@
 }:
 
 let
-  runtimeNode = import ./nix/runtime-node.nix {
-    inherit
-      lib
-      nodejs_22
-      openssl_3_5
-      ;
-  };
-  platformToolTarballs = import ./nix/yarn-platform-tools.nix {
-    inherit lib;
-    yarnLock = source + "/yarn.lock";
-  };
-  platformToolTarballsForHost = platformToolTarballs.${stdenv.hostPlatform.system} or null;
-
-  mkYarnCacheBinary =
-    yarnOfflineCache:
-    {
-      pname,
-      version,
-      tarball,
-      path,
-      binaryName,
-    }:
-    stdenv.mkDerivation {
-      inherit pname version;
-      src = "${yarnOfflineCache}/${tarball}";
-      dontUnpack = true;
-      installPhase = ''
-        runHook preInstall
-
-        mkdir -p "$out/bin"
-        tar -xzf "$src" -O "${path}" > "$out/bin/${binaryName}"
-        chmod +x "$out/bin/${binaryName}"
-
-        runHook postInstall
-      '';
-    };
-
-  mkYarnCacheFile =
-    yarnOfflineCache:
-    {
-      pname,
-      version,
-      tarball,
-      path,
-      fileName,
-    }:
-    stdenv.mkDerivation {
-      inherit pname version;
-      src = "${yarnOfflineCache}/${tarball}";
-      dontUnpack = true;
-      installPhase = ''
-        runHook preInstall
-
-        mkdir -p "$out"
-        tar -xzf "$src" -O "${path}" > "$out/${fileName}"
-
-        runHook postInstall
-      '';
-    };
-
-  mkPlatformTools =
-    yarnOfflineCache:
-    if platformToolTarballsForHost == null then
-      { }
-    else
-      let
-        mkBinary = mkYarnCacheBinary yarnOfflineCache;
-        mkFile = mkYarnCacheFile yarnOfflineCache;
-      in
-      (lib.optionalAttrs ((platformToolTarballsForHost.esbuild or null) != null) {
-        esbuild = mkBinary {
-          pname = "esbuild-xen-orchestra";
-          binaryName = "esbuild";
-          inherit (platformToolTarballsForHost.esbuild) version tarball path;
-        };
-      })
-      // (lib.optionalAttrs ((platformToolTarballsForHost.turbo or null) != null) {
-        turbo = mkBinary {
-          pname = "turbo-xen-orchestra";
-          binaryName = "turbo";
-          inherit (platformToolTarballsForHost.turbo) version tarball path;
-        };
-      })
-      // (lib.optionalAttrs ((platformToolTarballsForHost.rollup or null) != null) {
-        rollupPackageBase = platformToolTarballsForHost.rollup.packageBase;
-        rollupNative = mkFile {
-          pname = "rollup-native-xen-orchestra";
-          fileName = "rollup.${platformToolTarballsForHost.rollup.packageBase}.node";
-          inherit (platformToolTarballsForHost.rollup) version tarball path;
-        };
-      });
-
+  runtimeNode = callPackage ./nix/runtime-node.nix { };
+  inherit (runtimeNode) buildNode;
+  mkWorkspaceDeps = import ./nix/workspace-deps.nix { inherit lib stdenv yarnInputs; };
   fetchNormalizedYarnDeps = import ./nix/fetch-normalized-yarn-deps.nix {
     inherit fetchYarnDeps;
   };
   # Keep Yarn classic on the same Node major as Xen Orchestra. nixpkgs' default
-  # yarn may be shebanged to a newer Node, which emits DEP0169 during install.
+  # yarn may otherwise run with a different Node major than the build tools.
   yarn' = yarn.override {
-    nodejs = runtimeNode.nodejs;
+    nodejs = buildNode;
   };
   yarnConfigHook' = yarnConfigHook.override {
     yarn = yarn';
@@ -131,7 +42,7 @@ let
     writableTmpDirAsHomeHook
     yarn'
     yarnConfigHook'
-    runtimeNode.nodejs
+    buildNode
   ];
   nativeBuildTools = yarnInputs ++ [
     python3
@@ -154,14 +65,14 @@ let
     TURBO_TELEMETRY_DISABLED = "1";
     YARN_PRODUCTION = "false";
     NPM_CONFIG_PRODUCTION = "false";
-    npm_config_nodedir = "${runtimeNode.nodejs}";
+    npm_config_nodedir = "${buildNode}";
     npm_config_node_gyp = "${node-gyp}/bin/node-gyp";
     npm_config_python = "${python3}/bin/python3";
     LD_LIBRARY_PATH = lib.makeLibraryPath [ fuse2 ];
   };
 
   # Keep the native build and the shipped JS loader on the same FUSE 2 ABI.
-  patchFuse = ''
+  patchFuse = building: ''
     if [ -f node_modules/fuse-shared-library-linux/index.js ]; then
       node -e '
     const fs = require("node:fs")
@@ -187,7 +98,7 @@ let
     )
     replace(
       "const include = path.join(FUSE, " + q + "include" + q + ")",
-      "const include = " + q + "${lib.getDev fuse2}/include/fuse" + q
+      "const include = " + q + "${lib.optionalString building "${lib.getDev fuse2}/include/fuse"}" + q
     )
 
     source = source.replace(
@@ -209,22 +120,54 @@ let
   '';
 
 in
-assert lib.assertMsg (lib.versions.major fuse2.version == "2")
-  "XO upstream fuse-native requires the explicit FUSE 2 compatibility dependency";
+assert lib.assertMsg (builtins.elem turboConcurrency [
+  1
+  2
+]) "Use one or two Turbo workers";
+assert lib.assertMsg (
+  lib.versions.major fuse2.version == "2"
+) "XO upstream fuse-native requires the explicit FUSE 2 compatibility dependency";
 stdenv.mkDerivation (
   finalAttrs:
   let
-    platformTools = mkPlatformTools finalAttrs.yarnOfflineCache;
+    workspaceDeps = mkWorkspaceDeps {
+      inherit (finalAttrs) src yarnOfflineCache;
+    };
+    # A read-only flake check can compute the projected store path without
+    # creating it. Read manifests and yarn.lock from the locked input itself.
+    docsRoot = "${finalAttrs.src}/docs";
+    docsDeps = mkWorkspaceDeps {
+      src = docsRoot;
+      yarnOfflineCache = finalAttrs.docsYarnOfflineCache;
+      docs = true;
+    };
+    compilation = import ./nix/compile-workspaces.nix {
+      inherit
+        lib
+        stdenv
+        makeWrapper
+        yarnInputs
+        workspaceDeps
+        ;
+      inherit (finalAttrs) src yarnOfflineCache;
+      nodejs = buildNode;
+      concurrency = turboConcurrency;
+    };
+    vectura = callPackage ./nix/vectura.nix {
+      src = builtins.path {
+        path = "${finalAttrs.src}/@xen-orchestra/vmware-explorer/vectura";
+        name = "vectura-source";
+      };
+    };
 
     # Project only the documentation subtree out of the locked flake input.
     # Application-only edits should leave the docs path and search ID unchanged.
-    docsSource = builtins.path {
-      path = "${finalAttrs.src}/docs";
-      name = "xo-docs-source";
-    };
     embeddedDocs = stdenv.mkDerivation {
       name = "xo-embedded-docs";
-      src = docsSource;
+      src = builtins.path {
+        path = docsRoot;
+        name = "xo-docs-source";
+      };
       nativeBuildInputs = yarnInputs;
       yarnOfflineCache = finalAttrs.docsYarnOfflineCache;
       env = {
@@ -232,9 +175,8 @@ stdenv.mkDerivation (
         DO_NOT_TRACK = "1";
         SCARF_ANALYTICS = "false";
       };
-      postPatch = ''
-        cp ${finalAttrs.docsYarnOfflineCache}/yarn.lock yarn.lock
-      '';
+      dontYarnInstallDeps = true;
+      postConfigure = docsDeps.restore;
       buildPhase = ''
         runHook preBuild
         echo '792c072bf2923791252b10c3dfc9dd6eee5cbd85d80429143fcdd433ef7bad1c  node_modules/docusaurus-lunr-search/src/index.js' | sha256sum --check --status
@@ -258,13 +200,24 @@ stdenv.mkDerivation (
 
     # The native dependency graph depends on the normalized lock, root Yarn
     # resolutions and toolchain, independently of application/release metadata.
-    resolutions = (builtins.fromJSON (builtins.readFile "${finalAttrs.src}/package.json")).resolutions or { };
+    resolutions =
+      (builtins.fromJSON (builtins.readFile "${finalAttrs.src}/package.json")).resolutions or { };
     nativeAddons = stdenv.mkDerivation {
       name = "xo-native-addons";
       dontUnpack = true;
+      # These custom directories are outside stdenv's default strip list.
+      stripDebugList = [
+        "argon2"
+        "fuse-native"
+        "leveldown"
+      ];
       nativeBuildInputs = nativeBuildTools;
       buildInputs = nativeLibraries;
-      inherit (finalAttrs) yarnOfflineCache disallowedRequisites;
+      inherit (finalAttrs) yarnOfflineCache;
+      disallowedRequisites = [
+        python3
+        node-gyp
+      ];
       env = buildEnvironment;
       preConfigure = ''
         install -m644 "$yarnOfflineCache/yarn.lock" yarn.lock
@@ -272,7 +225,7 @@ stdenv.mkDerivation (
       '';
       buildPhase = ''
         runHook preBuild
-        ${patchFuse}
+        ${patchFuse true}
         node_gyp_build="$PWD/node_modules/.bin/node-gyp-build"
         if [ ! -x "$node_gyp_build" ]; then
           echo "ERROR: Cannot find node-gyp-build in node_modules/.bin" >&2
@@ -288,7 +241,7 @@ stdenv.mkDerivation (
             cd "$modulePath"
             rm -rf build
             npm_config_build_from_source=true \
-            npm_config_nodedir="${runtimeNode.nodejs}" \
+            npm_config_nodedir="${buildNode}" \
             npm_config_node_gyp="${node-gyp}/bin/node-gyp" \
             npm_config_python="${python3}/bin/python3" \
               "$node_gyp_build"
@@ -312,6 +265,91 @@ stdenv.mkDerivation (
         runHook postInstall
       '';
     };
+    server = stdenv.mkDerivation {
+      name = "xo-server-runtime";
+      patches = [
+        ./nix/patches/xo-server-immutable-source.patch
+        ./nix/patches/xo-isolated-file-restore.patch
+        ./nix/patches/xo-server-generation-config.patch
+      ];
+
+      src = compilation.serverSource;
+      nativeBuildInputs = yarnInputs ++ [ python3 ];
+      inherit (finalAttrs) yarnOfflineCache;
+      dontYarnInstallDeps = true;
+      dontFixup = true;
+      postConfigure = workspaceDeps.restore;
+      env = {
+        HUSKY = "0";
+        CI = "1";
+        TURBO_TELEMETRY_DISABLED = "1";
+        TURBO_CONCURRENCY = toString turboConcurrency;
+      };
+      postPatch = ''
+        cp ${./nix/isolated-file-restore.mjs} @xen-orchestra/backups/_isolatedFileRestore.mjs
+        cp ${./nix/xo-generation-config.mjs} packages/xo-server/src/_nixGenerationConfig.mjs
+        substituteInPlace packages/xo-server/.babelrc.cjs \
+          --replace-fail "const { execFileSync } = require('node:child_process')" "" \
+          --replace-fail "execFileSync('git', ['rev-parse', '--short', 'HEAD']).toString().trim()" \
+                         "'XOREV00'"
+
+        # TypeScript in newer toolchains infers `Object.entries()` values as unknown.
+        # Coerce labels to string for xo-server-openmetrics build compatibility.
+        if [ -f packages/xo-server-openmetrics/src/openmetric-formatter.mts ] \
+          && grep -q "labels\\[key\\] = value" packages/xo-server-openmetrics/src/openmetric-formatter.mts; then
+          substituteInPlace packages/xo-server-openmetrics/src/openmetric-formatter.mts \
+            --replace-fail "labels[key] = value" \
+                           "labels[key] = typeof value === 'string' ? value : String(value)"
+        fi
+
+      '';
+
+      preBuild = ''
+        set -euo pipefail
+
+        ${patchFuse false}
+        for name in argon2 fuse-native leveldown; do
+          module="node_modules/$name"
+          built="${nativeAddons}/$name"
+          test -d "$module" && test ! -L "$module" || exit 1
+          cmp "$module/package.json" "$built/package.json"
+          rm -rf "$module/build"
+          cp -a "$built/build" "$module/"
+          chmod -R u+w "$module/build"
+        done
+
+        rm -rf \
+          node_modules/argon2/prebuilds \
+          node_modules/fuse-native/prebuilds \
+          node_modules/leveldown/prebuilds \
+          node_modules/fuse-shared-library-linux*/example/build \
+          node_modules/fuse-shared-library-linux*/libfuse
+
+        if [ -f node_modules/http-proxy/lib/http-proxy/index.js ] \
+          && grep -q "require('util')._extend" node_modules/http-proxy/lib/http-proxy/index.js; then
+            substituteInPlace node_modules/http-proxy/lib/http-proxy/index.js \
+              --replace-fail "extend    = require('util')._extend," \
+                             "extend    = Object.assign,"
+        fi
+      '';
+
+      buildPhase = ''
+        runHook preBuild
+        ${compilation.buildServer}
+        runHook postBuild
+      '';
+      installPhase = ''
+        runHook preInstall
+        python3 ${./nix/runtime-tree.py} ${./nix/supply-inventory.py} "$out"
+        bash ${./nix/cleanup-turbo-logs.sh} "$out"
+        python3 ${./nix/cleanup-native-build-metadata.py} "$out"
+        # yarnConfigHook patches npm executables to the full build-time Node.
+        # Only replace that exact interpreter in retained scripts.
+        find "$out" -type f -perm /111 -exec grep -IlZ '^#!${buildNode}/bin/node' {} \; \
+          | xargs -0 -r sed -i '1s|^#!${buildNode}/bin/node|#!${runtimeNode.nodejs}/bin/node|'
+        runHook postInstall
+      '';
+    };
   in
   {
     pname = "xen-orchestra-ce";
@@ -329,156 +367,52 @@ stdenv.mkDerivation (
     };
 
     docsYarnOfflineCache = fetchYarnDeps {
-      yarnLock = "${docsSource}/yarn.lock";
+      yarnLock = builtins.path {
+        name = "xo-docs-yarn.lock";
+        path = "${docsRoot}/yarn.lock";
+      };
       hash = docsYarnHash;
     };
 
-    patches = [
-      ./nix/patches/xo-server-immutable-source.patch
-      ./nix/patches/xo-isolated-file-restore.patch
-      ./nix/patches/xo-server-generation-config.patch
+    dontUnpack = true;
+    dontConfigure = true;
+    dontBuild = true;
+    nativeBuildInputs = [
+      makeWrapper
+      runtimeNode.nodejs
     ];
-
-    nativeBuildInputs =
-      nativeBuildTools
-      ++ [ makeWrapper ]
-      ++ lib.optionals (platformTools ? esbuild) [ platformTools.esbuild ]
-      ++ lib.optionals (platformTools ? turbo) [ platformTools.turbo ];
-
-    buildInputs = nativeLibraries;
-
-    # Generated node-gyp metadata must not retain its build-only toolchain.
     disallowedRequisites = [
       python3
       node-gyp
+      buildNode
+      (lib.getDev fuse2)
+      workspaceDeps
+      docsDeps
+      yarn'
     ];
-
-    env =
-      buildEnvironment
-      // lib.optionalAttrs (platformTools ? esbuild) {
-        ESBUILD_BINARY_PATH = "${platformTools.esbuild}/bin/esbuild";
-      }
-      // lib.optionalAttrs (platformTools ? turbo) {
-        TURBO_BINARY_PATH = "${platformTools.turbo}/bin/turbo";
-      };
-
-    postPatch = ''
-      cp ${./nix/isolated-file-restore.mjs} @xen-orchestra/backups/_isolatedFileRestore.mjs
-      cp ${./nix/xo-generation-config.mjs} packages/xo-server/src/_nixGenerationConfig.mjs
-      # Keep yarnConfigHook's source/cache lockfile validation aligned with the
-      # normalized tarball checksums above.
-      cp ${finalAttrs.yarnOfflineCache}/yarn.lock yarn.lock
-
-      # Build the root workspaces and documentation from their independent
-      # Yarn lockfiles/caches.
-      substituteInPlace package.json \
-        --replace-fail " && yarn build:doc" ""
-
-      # Provide the immutable source revision without synthesizing a partial
-      # Git repository for xo-web's build script.
-      substituteInPlace packages/xo-web/package.json \
-        --replace-fail 'GIT_HEAD=$(git rev-parse HEAD)' \
-                       'GIT_HEAD=${sourceRev}'
-      substituteInPlace packages/xo-server/.babelrc.cjs \
-        --replace-fail "const { execFileSync } = require('node:child_process')" "" \
-        --replace-fail "execFileSync('git', ['rev-parse', '--short', 'HEAD']).toString().trim()" \
-                       "'${builtins.substring 0 7 sourceRev}'"
-
-      # TypeScript in newer toolchains infers `Object.entries()` values as unknown.
-      # Coerce labels to string for xo-server-openmetrics build compatibility.
-      if [ -f packages/xo-server-openmetrics/src/openmetric-formatter.mts ] \
-        && grep -q "labels\\[key\\] = value" packages/xo-server-openmetrics/src/openmetric-formatter.mts; then
-        substituteInPlace packages/xo-server-openmetrics/src/openmetric-formatter.mts \
-          --replace-fail "labels[key] = value" \
-                         "labels[key] = typeof value === 'string' ? value : String(value)"
-      fi
-
-    '';
-
-    preBuild = ''
-      set -euo pipefail
-
-      # Preserve concurrency for metadata reads, then emit sorted module records.
-      head -n1 node_modules/index-modules/index.js | grep -Eq '^#!/(usr/bin/env node|nix/store/[0123456789abcdfghijklmnpqrsvwxyz]{32}-[A-Za-z0-9._+-]+/bin/node)$'
-      tail -n+2 node_modules/index-modules/index.js | sha256sum | grep -q '^014a05f3a78fee6bf5f7f01acc181222268bc39bea3da3bbd19a831b9aa93970  -$'
-      patch --batch --fuzz=0 -p1 -d node_modules/index-modules < ${./nix/patches/index-modules-deterministic.patch}
-
-      vue_tsc_target="$(readlink -f node_modules/.bin/vue-tsc 2>/dev/null || true)"
-      if [ -z "$vue_tsc_target" ]; then
-        echo "ERROR: Cannot find vue-tsc in node_modules/.bin" >&2
-        exit 1
-      fi
-
-      mkdir -p @xen-orchestra/web/node_modules/.bin
-      rm -f @xen-orchestra/web/node_modules/.bin/vue-tsc
-      makeWrapper ${runtimeNode.nodejs}/bin/node @xen-orchestra/web/node_modules/.bin/vue-tsc \
-        --add-flags "$vue_tsc_target"
-
-      ${lib.optionalString (platformTools ? rollupNative) ''
-        if [ -d node_modules/rollup/dist ]; then
-          cp ${platformTools.rollupNative}/rollup.${platformTools.rollupPackageBase}.node \
-            node_modules/rollup/dist/
-        fi
-      ''}
-
-      ${patchFuse}
-      for name in argon2 fuse-native leveldown; do
-        module="node_modules/$name"
-        built="${nativeAddons}/$name"
-        test -d "$module" && test ! -L "$module" || exit 1
-        cmp "$module/package.json" "$built/package.json"
-        rm -rf "$module/build"
-        cp -a "$built/build" "$module/"
-        chmod -R u+w "$module/build"
-      done
-
-      rm -rf \
-        node_modules/argon2/prebuilds \
-        node_modules/fuse-native/prebuilds \
-        node_modules/leveldown/prebuilds \
-        node_modules/fuse-shared-library-linux*/example/build \
-        node_modules/fuse-shared-library-linux*/libfuse
-
-      if [ -f node_modules/http-proxy/lib/http-proxy/index.js ] \
-        && grep -q "require('util')._extend" node_modules/http-proxy/lib/http-proxy/index.js; then
-          substituteInPlace node_modules/http-proxy/lib/http-proxy/index.js \
-            --replace-fail "extend    = require('util')._extend," \
-                           "extend    = Object.assign,"
-        fi
-    '';
-
-    buildPhase = ''
-      runHook preBuild
-      TURBO_CONCURRENCY=1 yarn --offline run build
-
-      runHook postBuild
-    '';
 
     installPhase = ''
       runHook preInstall
-
-      mkdir -p $out/libexec/xen-orchestra
-      mkdir -p $out/bin
-
-      cp -a packages node_modules package.json yarn.lock $out/libexec/xen-orchestra/
-
-      for dir in @xen-orchestra @vates scripts; do
-        if [ -d "$dir" ]; then
-          cp -a "$dir" $out/libexec/xen-orchestra/
-        fi
+      xo_root="$out/libexec/xen-orchestra"
+      mkdir -p "$xo_root/docs" "$out/bin"
+      # Preserve executable bits on the server CLI and dependency scripts.
+      cp -a --no-preserve=ownership ${server}/. "$xo_root/"
+      chmod -R u+w "$xo_root"
+      # Keep the Rust dependency independent of the JS compilation.
+      mkdir -p "$xo_root/@xen-orchestra/vmware-explorer/vectura"
+      ln -s ${lib.getExe vectura} "$xo_root/@xen-orchestra/vmware-explorer/vectura/vectura"
+      cp -R --no-preserve=mode ${compilation.xo5}/. ${compilation.xo6}/. "$xo_root/"
+      cp -R --no-preserve=mode ${embeddedDocs}/build-embed "$xo_root/docs/"
+      # Inject both revision strings only here so a tag or docs-only change
+      # can reuse the server and both web bundles without moving map offsets.
+      for file in dist/index.mjs .babelrc.cjs; do
+        substituteInPlace "$xo_root/packages/xo-server/$file" \
+          --replace-fail XOREV00 "${builtins.substring 0 7 sourceRev}"
       done
-
-      mkdir -p $out/libexec/xen-orchestra/docs
-      cp -a ${embeddedDocs}/build-embed $out/libexec/xen-orchestra/docs/
-      chmod -R u+w "$out/libexec/xen-orchestra/docs/build-embed"
-
-      # Turbo task logs contain per-build timing/cache state and have no runtime role.
-      bash ${./nix/cleanup-turbo-logs.sh} "$out/libexec/xen-orchestra"
-
-      # All native compilation is complete. Keep runtime addons/assets while
-      # removing verified generated metadata that otherwise captures Python,
-      # node-gyp and its unrelated Node runtime in the shipped closure.
-      ${python3}/bin/python3 ${./nix/cleanup-native-build-metadata.py} "$out/libexec/xen-orchestra"
+      for file in dist/index.js package.json; do
+        substituteInPlace "$xo_root/packages/xo-web/$file" \
+          --replace-fail "${compilation.revisionMarker}" "${sourceRev}"
+      done
 
       makeWrapper ${runtimeNode.nodejs}/bin/node $out/bin/xo-server \
         --chdir $out/libexec/xen-orchestra \
@@ -496,6 +430,8 @@ stdenv.mkDerivation (
       ${runtimeNode.nodejs}/bin/node -e '
         const assert = require("node:assert/strict");
         const fs = require("node:fs");
+        assert.equal(process.release.lts, ${builtins.toJSON runtimeNode.codename});
+        assert.equal(process.versions.node, "${buildNode.version}");
         assert.equal(process.versions.openssl, "${runtimeNode.openssl.version}");
         const maps = fs.readFileSync("/proc/self/maps", "utf8");
         for (const name of ["crypto", "ssl"]) {
@@ -504,6 +440,60 @@ stdenv.mkDerivation (
       '
 
       xo_root="$out/libexec/xen-orchestra"
+      test -x "$xo_root/packages/xo-server/dist/cli.mjs"
+      test -s "$xo_root/packages/xo-web/dist/index.html"
+      test -s "$xo_root/@xen-orchestra/web/dist/index.html"
+      test -s "$xo_root/docs/build-embed/index.html"
+      test -s "$xo_root/@xen-orchestra/rest-api/open-api/spec/swagger.json"
+      test ! -e "$xo_root/node_modules/@turbo"
+      test ! -e "$xo_root/node_modules/@rolldown"
+      test -z "$(find "$xo_root" -name '*.bare' -print -quit)"
+      (cd "$xo_root" && node --input-type=module <<'JS'
+      import assert from 'node:assert/strict'
+      import fs from 'node:fs'
+      import { createRequire } from 'node:module'
+      import os from 'node:os'
+      import path from 'node:path'
+      import { checkDependencies } from './@xen-orchestra/vmware-explorer/checks.mjs'
+      const { vectura } = await checkDependencies()
+      assert.equal(vectura.status, 'success', vectura.error)
+
+      const { pack, extract } = createRequire(path.resolve('package.json'))('tar-stream')
+      const archive = pack()
+      const reader = extract()
+      archive.pipe(reader)
+      archive.entry({ name: 'backup.txt' }, 'XO fixture')
+      archive.finalize()
+      const files = []
+      for await (const entry of reader) {
+        const chunks = []
+        for await (const chunk of entry) chunks.push(chunk)
+        files.push([entry.header.name, Buffer.concat(chunks).toString()])
+      }
+      assert.deepEqual(files, [['backup.txt', 'XO fixture']])
+
+      // Even root can pass an existence-only check on a read-only directory.
+      // Check the mode sent by the actual compiled backup handler as well.
+      const load = createRequire(path.resolve('@xen-orchestra/fs/dist/local.js'))
+      const Local = load('./local.js').default
+      const extra = load('fs-extra')
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'xo-backup-'))
+      const access = extra.access
+      let mode
+      try {
+        extra.access = (file, flags) => {
+          mode = flags
+          return access(file, flags)
+        }
+        await new Local({ url: 'file://' + directory })._sync()
+        assert.equal(mode, fs.constants.R_OK | fs.constants.W_OK)
+      } finally {
+        extra.access = access
+        fs.rmSync(directory, { recursive: true, force: true })
+      }
+      JS
+      )
+
       XO_GENERATION_CONFIG_MODULE="$xo_root/packages/xo-server/dist/_nixGenerationConfig.mjs" \
       XO_GENERATION_MIXIN_MODULE="$xo_root/@xen-orchestra/mixins/Config.mjs" \
       XO_GENERATION_APP_DIR="$xo_root/packages/xo-server" \
@@ -583,13 +573,26 @@ stdenv.mkDerivation (
     '';
 
     preFixup = ''
-      # Check the directory entry first. Only symlinks need a target lookup.
-      find "$out/libexec/xen-orchestra" -type l -xtype l -delete || true
+      dangling="$(find "$out/libexec/xen-orchestra" -type l -xtype l -print -quit)"
+      if [ -n "$dangling" ]; then
+        echo "Broken runtime symlink: $dangling" >&2
+        exit 1
+      fi
       source ${./nix/strip-exclusions.sh}
     '';
 
     passthru = {
-      inherit channel sourceRev embeddedDocs nativeAddons;
+      inherit
+        channel
+        sourceRev
+        embeddedDocs
+        nativeAddons
+        workspaceDeps
+        docsDeps
+        server
+        vectura
+        ;
+      inherit (compilation) shared xo5 xo6;
       inherit (runtimeNode) nodejs openssl;
       nixGenerationConfigVersion = 1;
       updateScript = ./scripts/update.sh;
@@ -606,14 +609,18 @@ stdenv.mkDerivation (
       '';
       homepage = "https://xen-orchestra.com";
       changelog = "https://github.com/vatesfr/xen-orchestra/commits/master";
-      license = lib.licenses.agpl3Only;
+      license = with lib.licenses; [
+        agpl3Plus
+        isc
+        mit
+      ];
       maintainers = [
         {
           name = "Dale Morgan";
           email = "mail@dalemorgan.us";
         }
       ];
-      platforms = lib.platforms.linux;
+      platforms = [ "x86_64-linux" ];
       mainProgram = "xo-server";
     };
   }

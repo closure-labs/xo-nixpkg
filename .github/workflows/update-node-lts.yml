@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Check for a new Node.js LTS line
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: xo-node-lts-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'closure-labs/xo-nixpkg' && (github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Audit runner traffic
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout protected main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Check published Node.js LTS releases
+        id: upstream
+        run: |
+          curl --proto '=https' --fail --silent --show-error --retry 3 --max-time 30 \
+            https://nodejs.org/dist/index.json -o "$RUNNER_TEMP/node-releases.json"
+          python3 ci/update-node-lts.py "$RUNNER_TEMP/node-releases.json"
+
+      - name: Respect existing and closed update PRs for this major
+        if: steps.upstream.outputs.major != ''
+        id: proposal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAJOR: ${{ steps.upstream.outputs.major }}
+        run: |
+          existing=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=all -f base=main -f "head=$GITHUB_REPOSITORY_OWNER:automation/node-lts-$MAJOR" \
+            -F per_page=1 --jq '.[0].number // "none"')
+          if [[ $existing == none ]]; then
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          else
+            [[ $existing =~ ^[1-9][0-9]*$ ]]
+            echo "Node $MAJOR already has a proposal in #$existing." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Set up Nix
+        if: steps.proposal.outputs.needed == 'true'
+        uses: ./.github/actions/setup-nix # zizmor: ignore[self-repository] -- checked out at the protected main SHA.
+        with:
+          github-token: ${{ github.token }}
+
+      - name: Prepare the publisher and check the locked Node packages
+        if: steps.proposal.outputs.needed == 'true'
+        id: candidate
+        run: |
+          tool=$(nix build .#open-update-pr --no-link --print-out-paths --no-write-lock-file)
+          [[ $tool =~ ^/nix/store/[a-z0-9]{32}-xo-nixpkg-open-update-pr$ ]]
+          printf 'publisher=%s\n' "$tool" >> "$GITHUB_OUTPUT"
+          python3 ci/update-node-lts.py --prepare "$RUNNER_TEMP/node-releases.json"
+
+      - name: Verify the selected runtime and current base
+        if: steps.candidate.outputs.version != ''
+        env:
+          EXPECTED_NODE: ${{ steps.candidate.outputs.version }}
+          EXPECTED_LTS: ${{ steps.upstream.outputs.codename }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $(git diff --name-only HEAD) == nix/sources/node-lts.json ]]
+          runtime=$(nix build .#runtime-node --no-link --print-out-paths --no-write-lock-file \
+            --option allow-import-from-derivation false)
+          [[ $("$runtime/bin/node" -p 'process.versions.node') == "$EXPECTED_NODE" ]]
+          [[ $("$runtime/bin/node" -p 'process.release.lts') == "$EXPECTED_LTS" ]]
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) == "$GITHUB_SHA" ]]
+
+      - name: Mint a repository-scoped PR writer
+        if: steps.candidate.outputs.version != ''
+        id: writer
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DECIDER_CLIENT }}
+          private-key: ${{ secrets.DECIDER_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: xo-nixpkg
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Propose the LTS switch for review
+        if: steps.writer.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.writer.outputs.token }}
+          PUBLISHER_TOOL: ${{ steps.candidate.outputs.publisher }}
+          UPDATE_BRANCH: automation/node-lts-${{ steps.upstream.outputs.major }}
+          UPDATE_TITLE: "Node.js: switch XO to ${{ steps.upstream.outputs.major }} LTS (${{ steps.upstream.outputs.codename }})"
+          UPDATE_BODY: |-
+            The [Node.js release index](https://nodejs.org/dist/index.json) lists
+            ${{ steps.upstream.outputs.codename }} as the newest LTS line.
+            The current Nixpkgs pin provides [v${{ steps.candidate.outputs.version }}](https://nodejs.org/en/blog/release/v${{ steps.candidate.outputs.version }}).
+
+            Switch the build, Yarn, native headers, slim runtime, development shell
+            and checks together. Dependabot continues to manage the Nixpkgs lock.
+            Review all three XO builds, native addons, OpenSSL and the service test before merging.
+        run: '"$PUBLISHER_TOOL/bin/xo-nixpkg-open-update-pr" nix/sources/node-lts.json'

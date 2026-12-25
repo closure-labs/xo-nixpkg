@@ -7,14 +7,14 @@
         ]
       },
       "locked": {
-        "lastModified": 1796513018,
-        "narHash": "sha256-RJRy2EpguUIHwNik5rtmD+ewwOKbTjaLL/hA14BrmUw=",
+        "lastModified": 1798158645,
+        "narHash": "sha256-VnN4WIqd0Gk2nHo1PESVKWKWdqLqbyEh3GrKoTvjbOA=",
         "type": "tarball",
-        "url": "https://github.com/closure-labs/libvhdi-nixpkg/archive/510a0065c6b09502f17de14eab8dbe8b3303757441160f5d5e837679e7d41d01.tar.gz"
+        "url": "https://github.com/closure-labs/libvhdi-nixpkg/archive/6a86e95bbde7fb10b7c1c37936f73cdca77d03467b762ccd8a317cc596704e2e.tar.gz"
       },
       "original": {
         "type": "tarball",
-        "url": "https://github.com/closure-labs/libvhdi-nixpkg/archive/510a0065c6b09502f17de14eab8dbe8b3303757441160f5d5e837679e7d41d01.tar.gz"
+        "url": "https://github.com/closure-labs/libvhdi-nixpkg/archive/6a86e95bbde7fb10b7c1c37936f73cdca77d03467b762ccd8a317cc596704e2e.tar.gz"
       }
     },
     "nixpkgs": {

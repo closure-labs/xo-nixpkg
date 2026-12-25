@@ -1,0 +1,5 @@
+{
+  "name": "@fixture/tool",
+  "version": "1.0.0",
+  "bin": { "tool": "./cli.js", "generated": "./dist/generated.js" }
+}
