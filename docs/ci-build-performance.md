@@ -11,7 +11,8 @@ XO 6.11, 6.12 and the pinned master revision use Yarn Classic 1.22.22.
 The upstream [CI job](https://github.com/vatesfr/xen-orchestra/blob/abebeb4ff191b6507e7b52f5d1c74bdf6e200894/.github/workflows/ci.yml#L28)
 accepts Node `>=22.12`. The [source guide](https://github.com/vatesfr/xen-orchestra/blob/abebeb4ff191b6507e7b52f5d1c74bdf6e200894/docs/docs/getting-started/installation/install-from-sources.md#nodejs)
 recommends the current LTS. The separate QA suite requires Node 24 or newer.
-This package selects Node 26 (Lithium). Keep the build headers, Yarn
+[The LTS selection](../nix/sources/node-lts.json) controls the Node major.
+Keep the build headers, Yarn
 interpreter, native addons and slim runtime on the
 same Node major when changing the pin. Rebuild and test all three channels
 before migrating.

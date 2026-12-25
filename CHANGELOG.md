@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Check the official Node.js release index daily and propose new LTS major
+  lines once the locked Nixpkgs supplies matching full and slim packages.
+
 ### Changed
 
 - Build the embedded documentation and native Node addons separately so Nix can

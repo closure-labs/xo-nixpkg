@@ -598,6 +598,36 @@
       "publication": []
     },
     {
+      "pattern": "\\A(?:ci/update-node-lts\\.py|\\.github/workflows/update-node-lts\\.yml|tests/test_node_lts\\.py)$(?!\\n)",
+      "validation": [
+        "repository-policy",
+        "automation-fixtures"
+      ],
+      "publication": []
+    },
+    {
+      "pattern": "\\Anix/sources/node-lts\\.json$(?!\\n)",
+      "validation": [
+        "xo-latest",
+        "xo-stable",
+        "xo-rolling",
+        "supply-protector-latest",
+        "supply-protector-stable",
+        "supply-protector-rolling",
+        "xo-fuse-linkage",
+        "xo-server-service",
+        "automation-fixtures"
+      ],
+      "publication": [
+        "xo-latest",
+        "xo-stable",
+        "xo-rolling",
+        "supply-protector-latest",
+        "supply-protector-stable",
+        "supply-protector-rolling"
+      ]
+    },
+    {
       "pattern": "^(default\\.nix|nix/(fetch-normalized-yarn-deps|prefetch-yarn-deps|workspace-deps|compile-workspaces|vectura|runtime-node)\\.nix|nix/(retry-yarn-fetch|normalize-yarn-cache|strip-exclusions)\\.sh|nix/runtime-tree\\.py$|nix/patches/|nix/fuse2-compat/)",
       "validation": [
         "xo-latest",

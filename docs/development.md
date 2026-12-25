@@ -46,14 +46,38 @@ which checks at 06:00 and 18:00 UTC; these are not Nix dependency versions.
 
 With a compatible Devenv already installed, use `devenv shell` and `devenv test`.
 `nix develop --accept-flake-config` remains a plain `mkShellNoCC` alternative.
-The toolchain includes Node.js 26 (Lithium), Yarn classic, Valkey, native Node build
+The toolchain includes Node.js LTS, Yarn Classic, Valkey, native Node build
 helpers, update tools, Nix linters, actionlint, ShellCheck, and zizmor.
 
-The runtime uses stock Nixpkgs `nodejs-slim_26` and `openssl_3_5`.
-Builds use the full Node 26 package for Yarn and the native headers. `nix/runtime-node.nix` requires
-the patched OpenSSL series without overriding its source or rebuilding Node;
-the package install check verifies both the reported crypto version and the
-actual mapped library paths.
+### Updating Node.js LTS
+
+[Check for a new Node.js LTS line](../.github/workflows/update-node-lts.yml)
+reads the [official release index](https://nodejs.org/dist/index.json) daily
+at 07:23 UTC. It also accepts manual dispatch on protected `main`.
+Only a newer major with a published LTS release qualifies. Dependabot
+continues to handle minor and patch releases through the Nixpkgs lock.
+
+The workflow waits until the locked full and slim Node packages match the
+same upstream LTS release. It verifies the runtime version and codename,
+then uses the existing Decider App to open one PR per major against `main`
+from `automation/node-lts-<major>`. The check skips existing proposals,
+including closed PRs. Reopen the original PR to reconsider a declined
+upgrade. The workflow never merges the change.
+
+The only proposed edit is [the LTS selection](../nix/sources/node-lts.json).
+The build, native headers, Yarn, development shell and tests use
+`nodejs_<major>`. The runtime uses `nodejs-slim_<major>`. Before merging,
+review all three XO builds and the service test. The install check also
+verifies the Node LTS name and the version and mapped libraries of
+`openssl_3_5`. A change to the supported OpenSSL series needs separate review.
+
+To check for a newer line locally without modifying the selection, run
+
+```bash
+index=$(mktemp)
+curl --fail --silent --show-error https://nodejs.org/dist/index.json -o "$index"
+python3 ci/update-node-lts.py "$index"
+```
 
 ### Public cache and optional local token prompt
 
