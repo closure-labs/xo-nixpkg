@@ -80,6 +80,12 @@ stdenv.mkDerivation (
     installPhase = ''
       runHook preInstall
       shopt -s nullglob
+      # yarnConfigHook patches only the root node_modules. A workspace tsc
+      # left with /usr/bin/env can fall through to a different compiler on
+      # PATH when the sandbox has no env. Patch the real files, not links.
+      for compiler in {packages,@*}/*/node_modules/typescript/bin/tsc; do
+        patchShebangs --build "$compiler"
+      done
       modules=(node_modules packages/*/node_modules @*/*/node_modules)
       node ${./filter-yarn-platforms.mjs} ${stdenv.buildPlatform.libc} "''${modules[@]}" > "$TMPDIR/excluded"
       # An archive retains relative workspace and .bin links, as well as

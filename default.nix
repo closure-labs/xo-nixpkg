@@ -21,6 +21,7 @@
   sourceRev,
   version,
   withBrowserSourceMaps ? false,
+  withTypeScriptDeclarations ? false,
   yarnHash,
 }:
 
@@ -183,10 +184,32 @@ stdenv.mkDerivation (
         runHook preBuild
         echo '792c072bf2923791252b10c3dfc9dd6eee5cbd85d80429143fcdd433ef7bad1c  node_modules/docusaurus-lunr-search/src/index.js' | sha256sum --check --status
         patch --batch --fuzz=0 -p1 -d node_modules/docusaurus-lunr-search < ${./nix/patches/docusaurus-lunr-search-reproducible.patch}
-        # Rehash the docs output identity so the copied HTML cannot create
-        # a runtime reference to another copy of all documentation.
-        # Map hex e to g to fit the search plugin's Nix alphabet.
-        XO_DOCS_BUILD_ID="$(printf '%s' "$out" | sha256sum | cut -c1-32 | tr e g)"
+        # Docusaurus serializes the site config into the browser bundle. Let
+        # it resolve these modules from the site directory at build time.
+        for module in docusaurus-lunr-search ./src/clientModules/{matomo,movedAnchors}.ts; do
+          substituteInPlace docusaurus.config.ts --replace-fail "require.resolve('$module')" "'$module'"
+        done
+        # Webpack hashes the inline image loader query verbatim. Use the
+        # package name only if url-loader resolves the same fallback file.
+        node <<'JS'
+        const assert = require('node:assert/strict')
+        const fs = require('node:fs')
+        const { createRequire } = require('node:module')
+        const utils = require.resolve('./node_modules/@docusaurus/utils/lib/webpackUtils.js')
+        const fromUtils = createRequire(utils)
+        const fromUrlLoader = createRequire(fromUtils.resolve('url-loader'))
+        assert.equal(fromUrlLoader.resolve('file-loader'), fromUtils.resolve('file-loader'))
+        const query = "&fallback=''${(0, pathUtils_1.escapePath)(require.resolve('file-loader'))}"
+        const parts = fs.readFileSync(utils, 'utf8').split(query)
+        assert.equal(parts.length, 2, 'Expected one inline image loader fallback')
+        fs.writeFileSync(utils, parts.join('&fallback=file-loader'))
+        JS
+        # Nix can redirect $out during --rebuild. Hash the docs source,
+        # dependency archive and build instructions (including the patch)
+        # instead. Map hex e to g to fit the search plugin's Nix alphabet.
+        XO_DOCS_BUILD_ID="$(
+          printf '%s\0' "$src" '${docsDeps}' "$buildPhase" | sha256sum | cut -c1-32 | tr e g
+        )"
         export XO_DOCS_BUILD_ID
         yarn --offline run build:xo-server
         runHook postBuild
@@ -194,6 +217,13 @@ stdenv.mkDerivation (
       installPhase = ''
         runHook preInstall
         test -s build-embed/index.html
+        for module in matomo movedAnchors; do
+          grep -Fq "/src/clientModules/$module.ts" .docusaurus/client-modules.js
+        done
+        if grep -rFl -- "$(pwd -P)/" build-embed; then
+          echo 'Embedded docs contain the absolute build directory' >&2
+          exit 1
+        fi
         # Docusaurus exposes both stable and cache-busted URLs. Only link
         # byte-identical files within this tree so both URLs survive copying.
         (
@@ -281,6 +311,18 @@ stdenv.mkDerivation (
         runHook postInstall
       '';
     };
+    # Match nested dependencies too. Do not follow workspace links or split
+    # XO's own exported declarations (for example @vates/types/xo).
+    findDeclarations = ''find . -regextype posix-extended -regex '.*/node_modules/.*\.d\.[cm]?ts(\.map)?' -type f'';
+    # Both developer configurations preserve the original paths and contents.
+    checkDeclarations = ''
+      (
+        set -o pipefail
+        (cd ${server} && ${findDeclarations} -exec sha256sum {} +) \
+          | (cd "$xo_root" && sha256sum --check --status)
+      )
+    '';
+
     server = stdenv.mkDerivation {
       name = "xo-server-runtime";
       patches = [
@@ -414,6 +456,9 @@ stdenv.mkDerivation (
       # Preserve executable bits on the server CLI and dependency scripts.
       cp -a --no-preserve=ownership ${server}/. "$xo_root/"
       chmod -R u+w "$xo_root"
+      ${lib.optionalString (!withTypeScriptDeclarations) ''
+        (cd "$xo_root" && ${findDeclarations} -delete)
+      ''}
       # Keep the Rust dependency independent of the JS compilation.
       mkdir -p "$xo_root/@xen-orchestra/vmware-explorer/vectura"
       ln -s ${lib.getExe vectura} "$xo_root/@xen-orchestra/vmware-explorer/vectura/vectura"
@@ -473,6 +518,13 @@ stdenv.mkDerivation (
       test -s "$xo_root/docs/build-embed/index.html"
       test -s "$xo_root/@xen-orchestra/rest-api/open-api/spec/swagger.json"
       test -s "$xo_root/packages/xo-server/dist/cli.mjs.map"
+      test -s "$xo_root/@vates/types/dist/xo.d.mts"
+      ${
+        if withTypeScriptDeclarations then
+          checkDeclarations
+        else
+          ''test -z "$(cd "$xo_root" && ${findDeclarations} -print -quit)"''
+      }
       for asset in packages/xo-web/dist/index.js packages/xo-web/dist/index.css node_modules/swagger-ui-dist/swagger-ui.css; do
         ${if withBrowserSourceMaps then "test -s" else "test ! -e"} "$xo_root/$asset.map"
       done
@@ -497,6 +549,27 @@ stdenv.mkDerivation (
       assert.equal(typeof azure.BlobServiceClient, 'function')
       assert.equal(typeof require('@azure/storage-blob').BlobServiceClient, 'function')
       assert.equal(typeof (await import('openpgp')).readMessage, 'function')
+
+      // Exercise XO's installed consumers of the trimmed dependency builds.
+      const { default: ConfigManagement } = await import('./packages/xo-server/dist/xo-mixins/config-management.mjs')
+      const config = new ConfigManagement({ config: { getOptional: () => false }, hooks: { clean() {} } })
+      let imported
+      config.addConfigManager('fixture', () => 'XO', data => { imported = data })
+      const options = { compress: true, passphrase: crypto.randomUUID() }
+      await config.importConfig(await config.exportConfig(options), options)
+      assert.equal(imported, 'XO')
+
+      const { parseOVF } = require('./packages/xo-vmdk-to-vhd/dist/ova-read')
+      const ovf = '<ovf:Envelope xmlns:ovf="urn:ovf"><References/><DiskSection/>' +
+        '<VirtualSystem><VirtualHardwareSection><System><VirtualSystemIdentifier>XO</VirtualSystemIdentifier>' +
+        '</System></VirtualHardwareSection></VirtualSystem></ovf:Envelope>'
+      assert.equal((await parseOVF({ read: () => ovf }, String)).nameLabel, 'XO')
+      const { mjml } = require('./packages/xo-server-backup-reports/templates')
+      assert(mjml.$vmSubject({ jobName: 'fixture', log: { status: 'success' } }).includes('fixture'))
+      const moment = require('moment-timezone')
+      const paris = moment.tz('2025-03-30T00:30:00Z', 'Europe/Paris').add(1, 'hour')
+      assert.equal(paris.locale('fr').format('MMMM HH:mm'), 'mars 03:30')
+
       const { Blob } = await import('fetch-blob')
       assert.equal(await new Response(new Blob(['fixture']).stream()).text(), 'fixture')
       const { client, xml } = require('@xmpp/client')
@@ -640,6 +713,15 @@ stdenv.mkDerivation (
         root="$out/libexec/xen-orchestra"
         install -Dm644 -t "$root/packages/xo-web/dist" ${compilation.xo5}/packages/xo-web/dist/index.*.map
         install -Dm644 -t "$root/node_modules/swagger-ui-dist" ${server}/node_modules/swagger-ui-dist/*.map
+      '';
+      typeScriptDeclarations = runCommand "xo-typescript-declarations-${version}" { } ''
+        set -o pipefail
+        xo_root="$out/libexec/xen-orchestra"
+        mkdir -p "$xo_root"
+        cd ${server}
+        ${findDeclarations} -print0 | tar -cf - --null -T - | tar -C "$xo_root" -xf -
+        test ! -e "$xo_root/@vates/types/dist/xo.d.mts"
+        ${checkDeclarations}
       '';
       inherit
         channel
