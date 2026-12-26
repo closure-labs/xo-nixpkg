@@ -16,33 +16,33 @@
       "libvhdi--derivations.json": "4430f46e57e53569b14f1c1868e3e36e3a3c62ee0d8c65a0c3a5b0cc173810af",
       "libvhdi--inventory.json": "80e1b4133ad0e59b07cccd12dc7af742299406bb9e17c3435aedf8eae411b92a",
       "libvhdi--runtime.cdx.json": "c1abb6a96cc223dd3e71f1a12b8ec13d82536beab78b264375962d6493cd9ca4",
-      "xo-latest--closure.json": "23022213b4b96a70626f62784bad578ac69bc5493de2023c7dad07c035f909fc",
-      "xo-latest--derivations.json": "5b212a1fa40211c0ecb0eb82d39f14bb219907a5767b8ef8e2a79e92f272d59b",
-      "xo-latest--inventory.json": "615803e40e348ca3f87aac80e29d19344e35dd3dc8042f6cb646590add07689b",
-      "xo-latest--runtime.cdx.json": "8ace606546370c98caf7a273211235deca5d57721ffefd394bf5a972b6dee2b5",
-      "xo-latest--supply-protector--SHA256SUMS": "834109655576bd61db6abcecfc1a38b370138b8976c17a8de6e9ecc015fbb098",
-      "xo-latest--supply-protector--assertion.json": "fdd81f3778bc6e00aeb981c3fd01312d735b57140844dbaf5bef91f459075ceb",
-      "xo-latest--supply-protector--closure.graph": "dff36e42c1b0abc49d7d1e090e6045742affae8e528d42947f532e3c1fc650a6",
-      "xo-latest--supply-protector--xen-orchestra.cdx.json": "bf62f7ea36568bb08b8f89e1823921d55fafddac9b092069cb976e171df0b879",
-      "xo-latest--supply-protector--xen-orchestra.spdx.json": "d7ae862097f23f192a3f9f9191a84571f183171ebe6c01a5a71e8912dbf2209d",
-      "xo-rolling--closure.json": "b9f8584eb0e97ee171f6ae4bd4121c38d3f3215ad5170ad687966b19e095f48a",
-      "xo-rolling--derivations.json": "db2ed662ed5d4a759bb85ac8bee2f909a88aafd0f480df5f963c17602b9742e4",
-      "xo-rolling--inventory.json": "951ba957ef5f2d12f07286c2a73dd9e1582ab9c5d74db5591c9180f3b767e6b2",
-      "xo-rolling--runtime.cdx.json": "29ad1976b471662a516fe7f9c34794db450a4c04ad04e97d96636ec5dd4d6c64",
-      "xo-rolling--supply-protector--SHA256SUMS": "97be14ef0b155bb249dda4e94c7c6689681ae15497f1c77cb36b69431663a0a8",
-      "xo-rolling--supply-protector--assertion.json": "9810a80152ae0f69016da189037f1afa7061d8c6c5d7009ba4f3dbb69d641d7b",
-      "xo-rolling--supply-protector--closure.graph": "0fdcad3ddbf5a59306385b60fac330e86d74319189b41fa08fb228635749d27b",
-      "xo-rolling--supply-protector--xen-orchestra.cdx.json": "56765ba95c48a4ad4ce78ce3795ab55f961bdaf5ebbe3865d95290b5cc95ef86",
-      "xo-rolling--supply-protector--xen-orchestra.spdx.json": "5c36d317fd2a9cae522f0b43d3177c4f3369e2aa7f31339a8a636a154d83b72c",
-      "xo-stable--closure.json": "2025354e3d6a000d02f1e6f415fb5b41b9056d264e7d18ceeccdbcc0d7487495",
-      "xo-stable--derivations.json": "1992c231eec2e25261b92ca873809b299197052651597f387b41856524d27145",
-      "xo-stable--inventory.json": "e306ef8fab4a6851304f4801b6aba1d8c07c1612c317428c571939df7f283214",
-      "xo-stable--runtime.cdx.json": "9e2c3bfacb19f73520e00ba6430dfc818744b344e21829f4174cf5346f18c092",
-      "xo-stable--supply-protector--SHA256SUMS": "019be4d10347510a8dfd4f35bd8aa33c190cc23361e7555ea8c112267806f977",
-      "xo-stable--supply-protector--assertion.json": "8437270068f057a9f759ca444db41216ee28e57616ab50e3fa39ef2c1f4fa9cc",
-      "xo-stable--supply-protector--closure.graph": "f2d35ddf436ab59a167c7d5d5df530bdf8b6e5aa75950ed284edf776e1de2645",
-      "xo-stable--supply-protector--xen-orchestra.cdx.json": "be4bd7456bed63452b04c23f022aa0a1d7d59ada0b2502d94c0d32a0bb01879c",
-      "xo-stable--supply-protector--xen-orchestra.spdx.json": "0b941437d373673e58541db57367e8babfd00843734962de895c89bfc85a129d"
+      "xo-latest--closure.json": "cb6f5c46b6eb7cc0c87d216cc92939af93dfd5d0865ad28efa658e9d02851fd9",
+      "xo-latest--derivations.json": "3c83c5e2133ba4ddfe31ced2770043a571ddc9162a936b94072437e2246a82dc",
+      "xo-latest--inventory.json": "babd5ce765149a470c375c3be59ea4190575d553bfcd463d8e7724c733845ccb",
+      "xo-latest--runtime.cdx.json": "71433f3286574a6b80b0436a2570d52def0631d62454a395c09744682b101bc6",
+      "xo-latest--supply-protector--SHA256SUMS": "b9d9bcacb710dd046bd086190bee041fcf3b638be919aaa031c1ad721a863585",
+      "xo-latest--supply-protector--assertion.json": "228ee076c10dd48f6a2aff06af6b0e9d986428fdd15354438de8db4f572aac93",
+      "xo-latest--supply-protector--closure.graph": "ef35f759791ccd8b8777901862d755fc0927659e632bb992055e463ec93609f8",
+      "xo-latest--supply-protector--xen-orchestra.cdx.json": "e670fbc83b63ca14e6629914e673e76235485bc5340ed2aa3b0ea41318c50451",
+      "xo-latest--supply-protector--xen-orchestra.spdx.json": "0f51c66b2270ec0bee53300de433fc2bcfdce6a89cd986d2eb15b784a51bb4ed",
+      "xo-rolling--closure.json": "c1706b3e8a47c5c44190e606bc253dc695a0680e86a6167cde7d5d6ce213da1b",
+      "xo-rolling--derivations.json": "060a737e92567bd5d8315104feac7933535410c82561fba80dbf099ba2f6ee34",
+      "xo-rolling--inventory.json": "a1fdd96b3bb97d014272535c076b1ef265024b5d53037f50160f901772033f23",
+      "xo-rolling--runtime.cdx.json": "4005674057b9609679df205c632b7ac405c75e2a2fbd208dc2b800e401a11bbd",
+      "xo-rolling--supply-protector--SHA256SUMS": "f9fa9e5bcf1d053bbb2943360d88c738be8fdfa74cb11f576081b5dba60a65b4",
+      "xo-rolling--supply-protector--assertion.json": "5fb7e31fa0620aeb7d79f7e285e68fa5d5dd1f83bdfcdfb3ce67596491721d6b",
+      "xo-rolling--supply-protector--closure.graph": "984d6284f3be94220b5d527443322f3b0890162dc22ff23dc31c0b8058e5adb4",
+      "xo-rolling--supply-protector--xen-orchestra.cdx.json": "a5865e5657b503a6b517c68380061919d5cdbb4d27b743fcf3d79f2d9812303f",
+      "xo-rolling--supply-protector--xen-orchestra.spdx.json": "80b4a295e60f209bdd2dde89ee075aa73ffc4e642fce64f10a895c735172faa4",
+      "xo-stable--closure.json": "cccce29c0f2e22f0107c4c1ab2faa4c2c05585f0d6f9316efa0ffa068939cf69",
+      "xo-stable--derivations.json": "141652beb85cca19aad2427e1f7bb4a36f7974677f411469ca6d5320db3a75dc",
+      "xo-stable--inventory.json": "08b8b0acf823999712b4303ef1f5a15810b99a0ec4134a6069c795d1d9e9b018",
+      "xo-stable--runtime.cdx.json": "539e8433668ec29f6e01704d11137a7af100e2a7d6e354786c8603d4899eabe9",
+      "xo-stable--supply-protector--SHA256SUMS": "2ebb50647789da80d069e2adae00b578b07ff0dc8c6bb09a3310bedb9da03354",
+      "xo-stable--supply-protector--assertion.json": "7f612f76af863f9f8b69fcd77937ffa6b886f7ed0fd22ce649ab9b7bdf3c5a6f",
+      "xo-stable--supply-protector--closure.graph": "1c834bbdcdf7ee123d96314b6c3252c44aef14e20e96c2f2247d74709f7012c8",
+      "xo-stable--supply-protector--xen-orchestra.cdx.json": "cba94d4ecda9624044581a07379cbc090529792eedd330d76117260ee034de18",
+      "xo-stable--supply-protector--xen-orchestra.spdx.json": "403cf91ff8c9937653d6b77ff40cdcd656d45c14dec968106b281b62b9bcab63"
     },
     "products": {
       "libvhdi": {
@@ -50,16 +50,16 @@
         "storePath": "/nix/store/d9qp497p6ap9vpw2xc8kdb92l9cgy0al-libvhdi-20260901"
       },
       "xo-latest": {
-        "narHash": "sha256-7aZH13GRKVGvK0yAndVeu4J8ZD0UadNHPopvsFz/2gU=",
-        "storePath": "/nix/store/13v8g6lkm7p9ik490fl6w6is8zrgj15c-xen-orchestra-ce-6.12.0"
+        "narHash": "sha256-c93l1PB4at9nu7qrWXSPfG4yhTDIVDMfvotnvh6vMV0=",
+        "storePath": "/nix/store/wh579xdrf55l1x2993cw0z4m9ycbc1bh-xen-orchestra-ce-6.12.0"
       },
       "xo-rolling": {
-        "narHash": "sha256-WSS5eqGmt7cjibHxqcF2I72BYSlSkseOaJkYtWeWm70=",
-        "storePath": "/nix/store/m2my7jfx0hf96cssfizq51jrqxr8l2q0-xen-orchestra-ce-unstable-2026-12-23"
+        "narHash": "sha256-B3cAHVZE0VP1rnqOlC3Rcw5bhuCr/K7zBDGN1ECELPY=",
+        "storePath": "/nix/store/kh3frhwll9izj95dm260nflqqq6yp09d-xen-orchestra-ce-unstable-2026-12-23"
       },
       "xo-stable": {
-        "narHash": "sha256-j6aRpmmxAqjyBvSa88Urb2UVp2YPInZ9LBS79ee+0tg=",
-        "storePath": "/nix/store/d36kjsak3jkaqq8y2zfyy3a5crwb1lz1-xen-orchestra-ce-6.11.0"
+        "narHash": "sha256-9k1f6Ya2EaNkVWJyVkb2LqtFGY2tcEfhDOp5ObLS4m8=",
+        "storePath": "/nix/store/rarh3hfk4kxfia18gxm99g5g7bkdhcwk-xen-orchestra-ce-6.11.0"
       }
     },
     "repository": "closure-labs/xo-nixpkg",
@@ -67,7 +67,7 @@
       "policyId": "gitleaks-incoming-native-publication-v2",
       "policySha256": "6dc96d52c1c07569136546f4a61173ee0b378593dfe837a976228c2b9c8fbef6"
     },
-    "revision": "7aeb3dd53ecde05284fed893da3564eaf613284e",
+    "revision": "ebf04e261e1202ac0e7573a1b39e9eb994756de0",
     "roots": {
       "automation-runtime": {
         "narHash": "sha256-tA+Lgy65NlLRKxiddfwKeQ/HUpUQaT4srCB83mLM+Oo=",
@@ -75,29 +75,29 @@
         "storePath": "/nix/store/8ydwsr7jqsh43wcnhzq3xxhqgjk1kmpv-xo-nixpkg-automation-runtime-0.10.6"
       },
       "supply-protector-latest": {
-        "narHash": "sha256-CcTu266ZJpljD/jpW47xtmNB2wE3E9iAmWDjW6Rzjw4=",
+        "narHash": "sha256-MBzBFw7fRd0R6VFTiB3bbayZ4Kx1y0q49mORZwtYRQY=",
         "profile": "xo-latest",
-        "storePath": "/nix/store/g4dvki980n2cdsy7kjdfrdzi9z5wql9r-xo-latest-supply-protector-6.12.0"
+        "storePath": "/nix/store/lgah6m06q99albghkns2f21n14vjr009-xo-latest-supply-protector-6.12.0"
       },
       "supply-protector-rolling": {
-        "narHash": "sha256-gD4YTqppaJX6TXJ07j8yCvuAg1GXXfNq+8OpzIuQ/AM=",
+        "narHash": "sha256-BAQYHWyayLY67OmZXVxbppq+nnbdx8prboxtZ34+CJE=",
         "profile": "xo-rolling",
-        "storePath": "/nix/store/pnbiw1yi8fw9bgqggm4ak0rz7xs22cfr-xo-rolling-supply-protector-unstable-2026-12-23"
+        "storePath": "/nix/store/rdpkmz0pinlmcpkgimm73pgx554msjkc-xo-rolling-supply-protector-unstable-2026-12-23"
       },
       "supply-protector-stable": {
-        "narHash": "sha256-xD96/htGC4W2ATD6p7aQ1BMHootOjfyU2aXrIjKnjOI=",
+        "narHash": "sha256-WzHh8gOJpDllb6l5kWHElOg40fapt3hqv39yG4vCg2I=",
         "profile": "xo-stable",
-        "storePath": "/nix/store/n0l235sf6mbxa6smwk7dnsjfkr6ngzbz-xo-stable-supply-protector-6.11.0"
+        "storePath": "/nix/store/959h46j1mfkgxqpdaxk5k5w9s6045q3m-xo-stable-supply-protector-6.11.0"
       }
     },
     "schema": 1
   },
-  "productHash": "026dd4ba2636fe3ce98f97b7ab70845e243408a2fa1fc46c4dac72732afe748a",
+  "productHash": "8b0cb1966a27dde186165a55ad6df94f6917eed1b0ceeb4b1f9d6de101bce4ed",
   "purpose": "rolling",
   "qualificationAttempt": 1,
-  "qualificationRun": 51756111565,
+  "qualificationRun": 51843648718,
   "repository": "closure-labs/xo-nixpkg",
-  "scansHash": "ef01ed67d22e6ca3ffe5ab8d1bbc42abc4bbe586d3d63e3c2fe8fec6266226d2",
+  "scansHash": "ab7729f6005de068b367aa948fa3e39a3c08ced6a9298b1cd210d6a7597153e3",
   "schema": 1,
-  "sourceRevision": "7aeb3dd53ecde05284fed893da3564eaf613284e"
+  "sourceRevision": "ebf04e261e1202ac0e7573a1b39e9eb994756de0"
 }
