@@ -41,7 +41,7 @@ jobs:
       workflow: ${{ steps.classify.outputs.workflow || steps.bootstrap_classify.outputs.workflow }}
     steps:
       - name: Audit runner traffic
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       - name: Checkout protected controller
@@ -133,7 +133,7 @@ jobs:
       PREPARED_CI_WORKFLOW: ${{ needs.classify.outputs.workflow }}
     steps:
       - name: Audit runner traffic
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       - name: Checkout protected controller
@@ -235,7 +235,7 @@ jobs:
       PREPARED_CI_WORKFLOW: ${{ needs.classify.outputs.workflow }}
     steps:
       - name: Audit runner traffic
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       - name: Checkout protected controller
@@ -379,7 +379,7 @@ jobs:
       VALIDATE_ENABLED: ${{ needs.preflight.outputs.completed_plan != format('{0}/{1}/{2}/{3}', github.run_id, github.run_attempt, github.sha, needs.classify.outputs.controller) }}
     steps:
       - name: Audit runner traffic
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       - name: Checkout protected verdict controller
