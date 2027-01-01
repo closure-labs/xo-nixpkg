@@ -20,9 +20,9 @@
       "docsYarnHash": "sha256-zQ3eC8lmtMGptrQfX+kSHkTx3qs+spafpmp2x4UW9L4="
     },
     "rolling": {
-      "version": "unstable-2026-12-23",
-      "rev": "abebeb4ff191b6507e7b52f5d1c74bdf6e200894",
-      "yarnHash": "sha256-YSZL9uHQdvJWr22KUfcQ4ODLEQJOYGS+1L/RQYMjetQ=",
+      "version": "unstable-2026-12-31",
+      "rev": "dd1260bdff1bdfebe486863006b82f68ff4b60ff",
+      "yarnHash": "sha256-MGU2U9l1hLf5i+9SCbyY3kMuPqxUf7sHTq2WSaAHEgI=",
       "docsYarnHash": "sha256-zQ3eC8lmtMGptrQfX+kSHkTx3qs+spafpmp2x4UW9L4="
     }
   }
