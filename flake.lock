@@ -80,17 +80,17 @@
     "xo-rolling": {
       "flake": false,
       "locked": {
-        "lastModified": 1798022550,
-        "narHash": "sha256-b2jvlBuuZiLVpNP9WfZqAV+j7RxZuEpjRFL9w8Q6BWo=",
+        "lastModified": 1798735077,
+        "narHash": "sha256-cfEpT4uQqtwfDTEBWH1an9W56QW88SgCoOo2BLy9su0=",
         "owner": "vatesfr",
         "repo": "xen-orchestra",
-        "rev": "abebeb4ff191b6507e7b52f5d1c74bdf6e200894",
+        "rev": "dd1260bdff1bdfebe486863006b82f68ff4b60ff",
         "type": "github"
       },
       "original": {
         "owner": "vatesfr",
         "repo": "xen-orchestra",
-        "rev": "abebeb4ff191b6507e7b52f5d1c74bdf6e200894",
+        "rev": "dd1260bdff1bdfebe486863006b82f68ff4b60ff",
         "type": "github"
       }
     },
